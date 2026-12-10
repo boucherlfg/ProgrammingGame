@@ -277,7 +277,6 @@ func _on_play() -> void:
 	play_button.text = "■  STOP"
 	reset_button.disabled = true
 
-	var rewarded := false
 	while true:
 		board.reset()
 		var reached := await _run_program(my_run)
@@ -285,10 +284,8 @@ func _on_play() -> void:
 			return  # cancelled by reset / level change
 		if not reached:
 			break
-		if not rewarded:
-			rewarded = true
-			won = true
-			_pay_out()
+		won = true
+		_pay_out()  # paid on every completed run, including each replay
 		# Level done: the robot reappears at the start and replays the program.
 		await get_tree().create_timer(0.8).timeout
 		if my_run != run_id:
