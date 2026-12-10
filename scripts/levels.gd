@@ -8,6 +8,7 @@ const LIST: Array[Dictionary] = [
 		"start": Vector2(3, 5), "face": 0,
 		"flag": Vector2(3, 2),
 		"boxes": [],
+		"coins": [Vector2(3, 3)],
 		"best": 3,
 	},
 	{
@@ -15,6 +16,7 @@ const LIST: Array[Dictionary] = [
 		"start": Vector2(1, 5), "face": 0,
 		"flag": Vector2(4, 2),
 		"boxes": [],
+		"coins": [Vector2(2, 2)],
 		"best": 6,
 	},
 	{
@@ -22,6 +24,7 @@ const LIST: Array[Dictionary] = [
 		"start": Vector2(1, 3), "face": 0,
 		"flag": Vector2(5, 3),
 		"boxes": [Vector2(3, 2), Vector2(3, 3), Vector2(3, 4)],
+		"coins": [Vector2(3, 1)],
 		"best": 8,
 	},
 	{
@@ -29,6 +32,7 @@ const LIST: Array[Dictionary] = [
 		"start": Vector2(0, 0), "face": 1,
 		"flag": Vector2(6, 6),
 		"boxes": [Vector2(0, 3), Vector2(2, 4), Vector2(2, 5), Vector2(2, 6), Vector2(4, 1)],
+		"coins": [Vector2(3, 2)],
 		"best": 12,
 	},
 ]

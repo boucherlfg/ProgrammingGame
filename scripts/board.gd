@@ -2,6 +2,8 @@ class_name Board
 extends Control
 ## The play field: a grid with the robot on it. Executes one command at a time.
 
+signal coin_collected
+
 const GRID := 7
 const DIRS := [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]  # up, right, down, left
 
@@ -9,6 +11,8 @@ var start := Vector2(3, 3)
 var start_face := 0
 var flag := Vector2(-1, -1)
 var boxes: Array[Vector2] = []
+var level_coins: Array[Vector2] = []
+var coins: Array[Vector2] = []   # coins still on the board this run
 var cell := start           # logical cell (integer coords)
 var rpos := start           # animated position, in cell units
 var face := 0               # 0=up 1=right 2=down 3=left
@@ -29,6 +33,9 @@ func load_level(d: Dictionary) -> void:
 	boxes.clear()
 	for b in d["boxes"]:
 		boxes.append(b)
+	level_coins.clear()
+	for c in d["coins"]:
+		level_coins.append(c)
 	reset()
 
 
@@ -44,6 +51,7 @@ func reset() -> void:
 	face = start_face
 	rang = start_face * PI * 0.5
 	trail = [start]
+	coins = level_coins.duplicate()
 
 
 func at_flag() -> bool:
@@ -76,6 +84,9 @@ func _move(dir: int) -> void:
 	await tw.finished
 	cell = target
 	trail.append(cell)
+	if cell in coins:
+		coins.erase(cell)
+		coin_collected.emit()
 
 
 func _turn(dir: int) -> void:
@@ -116,6 +127,14 @@ func _draw() -> void:
 		draw_rect(r, Color("7a5226"), false, cs * 0.05)
 		draw_line(r.position, r.end, Color("7a5226"), cs * 0.04)
 		draw_line(Vector2(r.end.x, r.position.y), Vector2(r.position.x, r.end.y), Color("7a5226"), cs * 0.04)
+
+	# Coins
+	for c in coins:
+		var cc := origin + (c + Vector2(0.5, 0.5)) * cs
+		draw_circle(cc, cs * 0.26, Color("f9ca24"))
+		draw_arc(cc, cs * 0.26, 0.0, TAU, 24, Color("b7950b"), cs * 0.04)
+		draw_string(ThemeDB.fallback_font, cc + Vector2(-cs * 0.26, cs * 0.1), "$",
+			HORIZONTAL_ALIGNMENT_CENTER, cs * 0.52, int(cs * 0.3), Color("7d6608"))
 
 	# Robot
 	var center := origin + (rpos + Vector2(0.5, 0.5)) * cs

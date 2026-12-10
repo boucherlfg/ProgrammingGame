@@ -4,8 +4,7 @@ extends Control
 
 const BLOCK := 100.0
 const SAVE_PATH := "user://save.cfg"
-const BASE_REWARD := 1
-const REWARD_PER_SAVED := 1
+const COIN_VALUE := 1
 const FUNC_BASE := CommandBlock.FUNC_BASE
 const PRIMITIVES: Array[int] = [
 	CommandBlock.Cmd.FORWARD, CommandBlock.Cmd.BACK,
@@ -60,6 +59,7 @@ var run_id := 0
 
 func _ready() -> void:
 	_build_ui()
+	board.coin_collected.connect(_on_coin_collected)
 	_load_data()
 	_rebuild_palette()
 	_load_level(0)
@@ -523,6 +523,12 @@ func _expand(cmd: int) -> Array[int]:
 	return out
 
 
+func _on_coin_collected() -> void:
+	money += COIN_VALUE
+	_save_data()
+	_update_info()
+
+
 func _on_play() -> void:
 	if won:
 		_load_level((level_idx + 1) % Levels.LIST.size())
@@ -548,7 +554,7 @@ func _on_play() -> void:
 		if not reached:
 			break
 		won = true
-		_pay_out()  # paid on every completed run, including each replay
+		_finish_level()  # coins are re-collected on every replay
 		# Level done: the robot reappears at the start and replays the program.
 		await get_tree().create_timer(0.8).timeout
 		if my_run != run_id:
@@ -580,14 +586,9 @@ func _run_program(my_run: int) -> bool:
 	return false
 
 
-func _pay_out() -> void:
+func _finish_level() -> void:
 	var last := level_idx == Levels.LIST.size() - 1
-	var saved := maxi(0, _best() - blocks.size())
-	var reward := BASE_REWARD + REWARD_PER_SAVED * saved
-	money += reward
-	_save_data()
-	_update_info()
-	msg_label.text = "Flag reached with %d blocks (best %d)! +$%d" % [blocks.size(), _best(), reward]
+	msg_label.text = "Flag reached with %d blocks (best %d)!" % [blocks.size(), _best()]
 	play_button.text = "AGAIN ▶" if last else "NEXT LEVEL ▶"
 	reset_button.disabled = false
 
