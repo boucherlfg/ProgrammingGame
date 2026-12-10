@@ -3,14 +3,17 @@ extends Control
 ## The play field: a grid with the robot on it. Executes one command at a time.
 
 const GRID := 7
-const START_CELL := Vector2(3, 3)
 const DIRS := [Vector2(0, -1), Vector2(1, 0), Vector2(0, 1), Vector2(-1, 0)]  # up, right, down, left
 
-var cell := START_CELL      # logical cell (integer coords)
-var rpos := START_CELL      # animated position, in cell units
+var start := Vector2(3, 3)
+var start_face := 0
+var flag := Vector2(-1, -1)
+var boxes: Array[Vector2] = []
+var cell := start           # logical cell (integer coords)
+var rpos := start           # animated position, in cell units
 var face := 0               # 0=up 1=right 2=down 3=left
 var rang := 0.0             # animated rotation (radians)
-var trail: Array[Vector2] = [START_CELL]
+var trail: Array[Vector2] = []
 var speed := 0.35
 
 
@@ -18,12 +21,26 @@ func _process(_delta: float) -> void:
 	queue_redraw()
 
 
+func load_level(d: Dictionary) -> void:
+	start = d["start"]
+	start_face = d["face"]
+	flag = d["flag"]
+	boxes.clear()
+	for b in d["boxes"]:
+		boxes.append(b)
+	reset()
+
+
 func reset() -> void:
-	cell = START_CELL
-	rpos = START_CELL
-	face = 0
-	rang = 0.0
-	trail = [START_CELL]
+	cell = start
+	rpos = start
+	face = start_face
+	rang = start_face * PI * 0.5
+	trail = [start]
+
+
+func at_flag() -> bool:
+	return cell == flag
 
 
 func execute(cmd: int) -> void:
@@ -38,8 +55,8 @@ func execute(cmd: int) -> void:
 
 func _move(dir: int) -> void:
 	var target: Vector2 = cell + DIRS[dir]
-	if target.x < 0 or target.y < 0 or target.x >= GRID or target.y >= GRID:
-		# Bump into the wall.
+	if target.x < 0 or target.y < 0 or target.x >= GRID or target.y >= GRID or target in boxes:
+		# Bump into a wall or crate.
 		var t := create_tween()
 		t.tween_property(self, "rpos", cell + DIRS[dir] * 0.2, speed * 0.25)
 		t.tween_property(self, "rpos", cell, speed * 0.25)
@@ -74,6 +91,21 @@ func _draw() -> void:
 		for p in trail:
 			pts.append(origin + (p + Vector2(0.5, 0.5)) * cs)
 		draw_polyline(pts, Color(0.3, 0.8, 1.0, 0.35), cs * 0.12, true)
+
+	# Flag
+	var fc := origin + (flag + Vector2(0.5, 0.5)) * cs
+	draw_line(fc + Vector2(-cs * 0.15, cs * 0.35), fc + Vector2(-cs * 0.15, -cs * 0.35), Color("dfe6e9"), cs * 0.06)
+	draw_colored_polygon(PackedVector2Array([
+		fc + Vector2(-cs * 0.15, -cs * 0.35), fc + Vector2(cs * 0.3, -cs * 0.17), fc + Vector2(-cs * 0.15, 0.0),
+	]), Color("fdcb6e"))
+
+	# Crates
+	for b in boxes:
+		var r := Rect2(origin + b * cs, Vector2(cs, cs)).grow(-cs * 0.08)
+		draw_rect(r, Color("b07a3c"))
+		draw_rect(r, Color("7a5226"), false, cs * 0.05)
+		draw_line(r.position, r.end, Color("7a5226"), cs * 0.04)
+		draw_line(Vector2(r.end.x, r.position.y), Vector2(r.position.x, r.end.y), Color("7a5226"), cs * 0.04)
 
 	# Robot
 	var center := origin + (rpos + Vector2(0.5, 0.5)) * cs

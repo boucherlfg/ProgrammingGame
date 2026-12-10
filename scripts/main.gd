@@ -21,10 +21,36 @@ var ghost: CommandBlock = null          # block following the finger
 var drag_cmd := -1
 var running := false
 var stop_requested := false
+var level_idx := 0
+var won := false
+var info_label: Label
+var msg_label: Label
 
 
 func _ready() -> void:
 	_build_ui()
+	_load_level(0)
+
+
+func _budget() -> int:
+	return Levels.LIST[level_idx]["budget"]
+
+
+func _load_level(i: int) -> void:
+	level_idx = i
+	won = false
+	for b in blocks:
+		b.queue_free()
+	blocks.clear()
+	board.load_level(Levels.LIST[i])
+	msg_label.text = ""
+	play_button.text = "▶  PLAY"
+	_update_info()
+
+
+func _update_info() -> void:
+	info_label.text = "Level %d/%d · %s        Blocks %d/%d" % [
+		level_idx + 1, Levels.LIST.size(), Levels.LIST[level_idx]["name"], blocks.size(), _budget()]
 
 
 func _build_ui() -> void:
@@ -43,6 +69,15 @@ func _build_ui() -> void:
 	var vbox := VBoxContainer.new()
 	vbox.add_theme_constant_override("separation", 12)
 	margin.add_child(vbox)
+
+	info_label = _label("")
+	info_label.add_theme_font_size_override("font_size", 26)
+	info_label.add_theme_color_override("font_color", Color.WHITE)
+	vbox.add_child(info_label)
+	msg_label = _label("")
+	msg_label.add_theme_font_size_override("font_size", 24)
+	msg_label.add_theme_color_override("font_color", Color("fdcb6e"))
+	vbox.add_child(msg_label)
 
 	board = Board.new()
 	board.custom_minimum_size = Vector2(0, 460)
@@ -140,6 +175,7 @@ func _on_block_pressed(block: CommandBlock) -> void:
 		blocks.erase(block)
 		program_flow.remove_child(block)
 		block.queue_free()
+		_update_info()
 	ghost = CommandBlock.make(drag_cmd, BLOCK)
 	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ghost.modulate = Color(1, 1, 1, 0.85)
@@ -159,14 +195,17 @@ func _input(event: InputEvent) -> void:
 
 func _move_ghost(p: Vector2) -> void:
 	ghost.global_position = p - ghost.size * 0.5
-	if program_panel.get_global_rect().has_point(p):
+	if program_panel.get_global_rect().has_point(p) and blocks.size() < _budget():
 		_show_caret(_insert_index(p))
 	else:
 		caret.visible = false
 
 
 func _drop(p: Vector2) -> void:
-	if program_panel.get_global_rect().has_point(p):
+	if program_panel.get_global_rect().has_point(p) and blocks.size() >= _budget():
+		msg_label.text = "Out of blocks! Remove one first."
+	elif program_panel.get_global_rect().has_point(p):
+		msg_label.text = ""
 		var idx := _insert_index(p)
 		var b := CommandBlock.make(drag_cmd, BLOCK)
 		b.in_program = true
@@ -174,6 +213,7 @@ func _drop(p: Vector2) -> void:
 		program_flow.add_child(b)
 		program_flow.move_child(b, idx)
 		blocks.insert(idx, b)
+		_update_info()
 	ghost.queue_free()
 	ghost = null
 	drag_cmd = -1
@@ -205,6 +245,9 @@ func _show_caret(idx: int) -> void:
 # ---------------------------------------------------------------- running
 
 func _on_play() -> void:
+	if won:
+		_load_level((level_idx + 1) % Levels.LIST.size())
+		return
 	if running:
 		stop_requested = true
 		return
@@ -213,6 +256,7 @@ func _on_play() -> void:
 	running = true
 	stop_requested = false
 	board.reset()
+	msg_label.text = ""
 	play_button.text = "■  STOP"
 	reset_button.disabled = true
 	for b in blocks:
@@ -222,16 +266,29 @@ func _on_play() -> void:
 		await board.execute(b.cmd)
 		if is_instance_valid(b):
 			b.highlighted = false
+		if board.at_flag():
+			won = true
+			break
 	for b in blocks:
 		b.highlighted = false
 	running = false
-	play_button.text = "▶  PLAY"
 	reset_button.disabled = false
+	if won:
+		var last := level_idx == Levels.LIST.size() - 1
+		msg_label.text = "Flag reached with %d/%d blocks!" % [blocks.size(), _budget()]
+		play_button.text = "AGAIN ▶" if last else "NEXT LEVEL ▶"
+	else:
+		play_button.text = "▶  PLAY"
+		if not stop_requested:
+			msg_label.text = "The robot didn't reach the flag. Try again!"
 
 
 func _on_reset() -> void:
 	if not running:
 		board.reset()
+		won = false
+		msg_label.text = ""
+		play_button.text = "▶  PLAY"
 
 
 func _on_clear() -> void:
@@ -240,3 +297,4 @@ func _on_clear() -> void:
 	for b in blocks:
 		b.queue_free()
 	blocks.clear()
+	_update_info()
