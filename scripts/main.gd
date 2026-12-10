@@ -2,6 +2,8 @@ extends Control
 ## Builds the whole UI in code: board on top, program strip, palette, buttons.
 
 const BLOCK := 100.0
+const SAVE_PATH := "user://save.cfg"
+const BASE_REWARD := 5
 const PALETTE: Array[int] = [
 	CommandBlock.Cmd.FORWARD, CommandBlock.Cmd.BACK,
 	CommandBlock.Cmd.LEFT, CommandBlock.Cmd.RIGHT,
@@ -23,17 +25,31 @@ var running := false
 var stop_requested := false
 var level_idx := 0
 var won := false
+var money := 0
 var info_label: Label
 var msg_label: Label
 
 
 func _ready() -> void:
 	_build_ui()
+	_load_money()
 	_load_level(0)
 
 
-func _budget() -> int:
-	return Levels.LIST[level_idx]["budget"]
+func _best() -> int:
+	return Levels.LIST[level_idx]["best"]
+
+
+func _load_money() -> void:
+	var cf := ConfigFile.new()
+	if cf.load(SAVE_PATH) == OK:
+		money = cf.get_value("save", "money", 0)
+
+
+func _save_money() -> void:
+	var cf := ConfigFile.new()
+	cf.set_value("save", "money", money)
+	cf.save(SAVE_PATH)
 
 
 func _load_level(i: int) -> void:
@@ -49,8 +65,8 @@ func _load_level(i: int) -> void:
 
 
 func _update_info() -> void:
-	info_label.text = "Level %d/%d · %s        Blocks %d/%d" % [
-		level_idx + 1, Levels.LIST.size(), Levels.LIST[level_idx]["name"], blocks.size(), _budget()]
+	info_label.text = "Level %d/%d · %s\nBlocks %d  (best possible: %d)        $%d" % [
+		level_idx + 1, Levels.LIST.size(), Levels.LIST[level_idx]["name"], blocks.size(), _best(), money]
 
 
 func _build_ui() -> void:
@@ -195,16 +211,14 @@ func _input(event: InputEvent) -> void:
 
 func _move_ghost(p: Vector2) -> void:
 	ghost.global_position = p - ghost.size * 0.5
-	if program_panel.get_global_rect().has_point(p) and blocks.size() < _budget():
+	if program_panel.get_global_rect().has_point(p):
 		_show_caret(_insert_index(p))
 	else:
 		caret.visible = false
 
 
 func _drop(p: Vector2) -> void:
-	if program_panel.get_global_rect().has_point(p) and blocks.size() >= _budget():
-		msg_label.text = "Out of blocks! Remove one first."
-	elif program_panel.get_global_rect().has_point(p):
+	if program_panel.get_global_rect().has_point(p):
 		msg_label.text = ""
 		var idx := _insert_index(p)
 		var b := CommandBlock.make(drag_cmd, BLOCK)
@@ -275,7 +289,11 @@ func _on_play() -> void:
 	reset_button.disabled = false
 	if won:
 		var last := level_idx == Levels.LIST.size() - 1
-		msg_label.text = "Flag reached with %d/%d blocks!" % [blocks.size(), _budget()]
+		var reward := maxi(0, BASE_REWARD + _best() - blocks.size())
+		money += reward
+		_save_money()
+		_update_info()
+		msg_label.text = "Flag reached with %d blocks (best %d)! +$%d" % [blocks.size(), _best(), reward]
 		play_button.text = "AGAIN ▶" if last else "NEXT LEVEL ▶"
 	else:
 		play_button.text = "▶  PLAY"
