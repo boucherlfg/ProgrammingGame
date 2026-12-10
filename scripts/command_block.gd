@@ -6,6 +6,9 @@ signal pressed(block: CommandBlock)
 
 enum Cmd { FORWARD, BACK, LEFT, RIGHT, TURN_LEFT, TURN_RIGHT }
 
+const FUNC_BASE := 100  # cmd ids >= this are user functions (index = cmd - FUNC_BASE)
+const FUNC_COLOR := Color("8e44ad")
+
 const LABELS := {
 	Cmd.FORWARD: "FORWARD",
 	Cmd.BACK: "BACK",
@@ -25,7 +28,8 @@ const COLORS := {
 }
 
 var cmd: int = Cmd.FORWARD
-var in_program := false
+var title := ""          # label for function blocks
+var strip = null         # the Strip this block sits in (null = palette)
 var highlighted := false:
 	set(v):
 		highlighted = v
@@ -55,7 +59,7 @@ func _gui_input(event: InputEvent) -> void:
 
 
 func _draw() -> void:
-	var base: Color = COLORS[cmd]
+	var base: Color = COLORS.get(cmd, FUNC_COLOR)
 	_style.bg_color = base
 	_style.border_color = Color.WHITE if highlighted else base.lightened(0.35)
 	if highlighted:
@@ -73,10 +77,13 @@ func _draw() -> void:
 		Cmd.LEFT: _draw_arrow(c, r, PI * 1.5)
 		Cmd.TURN_RIGHT: _draw_turn(c, r, 1.0)
 		Cmd.TURN_LEFT: _draw_turn(c, r, -1.0)
+		_:
+			draw_string(ThemeDB.fallback_font, Vector2(0, size.y * 0.56), "f( )",
+				HORIZONTAL_ALIGNMENT_CENTER, size.x, int(size.x * 0.3), Color.WHITE)
 
 	var font := ThemeDB.fallback_font
 	var fs := int(size.x * 0.15)
-	draw_string(font, Vector2(0, size.y * 0.87), LABELS[cmd],
+	draw_string(font, Vector2(0, size.y * 0.87), LABELS.get(cmd, title),
 		HORIZONTAL_ALIGNMENT_CENTER, size.x, fs, Color.WHITE)
 
 

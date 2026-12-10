@@ -1,57 +1,96 @@
 extends Control
-## Builds the whole UI in code: board on top, program strip, palette, buttons.
+## Builds the whole UI in code: board on top, program strip, palette, buttons,
+## plus a modal editor for user-defined functions.
 
 const BLOCK := 100.0
 const SAVE_PATH := "user://save.cfg"
 const BASE_REWARD := 5
-const PALETTE: Array[int] = [
+const FUNC_BASE := CommandBlock.FUNC_BASE
+const PRIMITIVES: Array[int] = [
 	CommandBlock.Cmd.FORWARD, CommandBlock.Cmd.BACK,
 	CommandBlock.Cmd.LEFT, CommandBlock.Cmd.RIGHT,
 	CommandBlock.Cmd.TURN_LEFT, CommandBlock.Cmd.TURN_RIGHT,
 ]
 
+
+## A drop zone holding an ordered list of blocks (the main program, or a function body).
+class Strip:
+	var panel: Control
+	var flow: HFlowContainer
+	var blocks: Array[CommandBlock] = []
+
+
 var board: Board
-var program_panel: PanelContainer
-var program_flow: HFlowContainer
+var program: Strip
+var blocks: Array[CommandBlock]        # alias of program.blocks
+var palette_flow: HFlowContainer
 var play_button: Button
 var reset_button: Button
-var hint_label: Label
-var caret: ColorRect
-
-var blocks: Array[CommandBlock] = []   # program, in order
-var ghost: CommandBlock = null          # block following the finger
-var drag_cmd := -1
-var running := false
-var stop_requested := false
-var level_idx := 0
-var won := false
-var run_id := 0
-var money := 0
 var info_label: Label
 var msg_label: Label
+var caret: ColorRect
+
+# Function editor
+var editor: Control
+var editor_title: Label
+var editor_name: LineEdit
+var editor_body: Strip
+var editor_palette: HFlowContainer
+var editor_confirm: Button
+var editing_index := -1                 # -1 = creating a new function
+
+# Persistent data
+var functions: Array[Dictionary] = []   # [{ "name": String, "cmds": Array[int] }]
+var money := 0
+
+# Drag state
+var ghost: CommandBlock = null
+var drag_cmd := -1
+var drag_start := Vector2.ZERO
+var drag_edit_index := -1               # >= 0 if the drag began on a palette function block
+
+# Run state
+var level_idx := 0
+var won := false
+var running := false
+var stop_requested := false
+var run_id := 0
 
 
 func _ready() -> void:
 	_build_ui()
-	_load_money()
+	_load_data()
+	_rebuild_palette()
 	_load_level(0)
 
+
+# ---------------------------------------------------------------- data
 
 func _best() -> int:
 	return Levels.LIST[level_idx]["best"]
 
 
-func _load_money() -> void:
+func _load_data() -> void:
 	var cf := ConfigFile.new()
-	if cf.load(SAVE_PATH) == OK:
-		money = cf.get_value("save", "money", 0)
+	if cf.load(SAVE_PATH) != OK:
+		return
+	money = cf.get_value("save", "money", 0)
+	functions.clear()
+	for f in cf.get_value("save", "functions", []):
+		var cmds: Array[int] = []
+		for c in f["cmds"]:
+			cmds.append(int(c))
+		functions.append({"name": str(f["name"]), "cmds": cmds})
 
 
-func _save_money() -> void:
+func _save_data() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("save", "money", money)
+	cf.set_value("save", "functions", functions)
 	cf.save(SAVE_PATH)
 
+
+# ---------------------------------------------------------------- level
 
 func _load_level(i: int) -> void:
 	_cancel_run()
@@ -70,6 +109,8 @@ func _update_info() -> void:
 	info_label.text = "Level %d/%d · %s\nBlocks %d  (best possible: %d)        $%d" % [
 		level_idx + 1, Levels.LIST.size(), Levels.LIST[level_idx]["name"], blocks.size(), _best(), money]
 
+
+# ---------------------------------------------------------------- UI construction
 
 func _build_ui() -> void:
 	var bg := ColorRect.new()
@@ -98,37 +139,23 @@ func _build_ui() -> void:
 	vbox.add_child(msg_label)
 
 	board = Board.new()
-	board.custom_minimum_size = Vector2(0, 460)
+	board.custom_minimum_size = Vector2(0, 400)
 	board.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	vbox.add_child(board)
 
 	vbox.add_child(_label("PROGRAM  (drag blocks here, drag out to delete)"))
+	program = _make_strip(220)
+	blocks = program.blocks
+	vbox.add_child(program.panel)
 
-	program_panel = PanelContainer.new()
-	program_panel.custom_minimum_size = Vector2(0, 240)
-	program_panel.add_theme_stylebox_override("panel", _panel_style(Color("2d3436")))
-	vbox.add_child(program_panel)
-	var scroll := ScrollContainer.new()
-	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
-	program_panel.add_child(scroll)
-	program_flow = HFlowContainer.new()
-	program_flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	program_flow.add_theme_constant_override("h_separation", 6)
-	program_flow.add_theme_constant_override("v_separation", 6)
-	scroll.add_child(program_flow)
-
-	vbox.add_child(_label("COMMANDS"))
+	vbox.add_child(_label("COMMANDS  (tap a function to edit it)"))
 	var pal_panel := PanelContainer.new()
 	pal_panel.add_theme_stylebox_override("panel", _panel_style(Color("262b33")))
 	vbox.add_child(pal_panel)
-	var pal := HFlowContainer.new()
-	pal.add_theme_constant_override("h_separation", 6)
-	pal.add_theme_constant_override("v_separation", 6)
-	pal_panel.add_child(pal)
-	for c in PALETTE:
-		var b := CommandBlock.make(c, BLOCK)
-		b.pressed.connect(_on_block_pressed)
-		pal.add_child(b)
+	palette_flow = HFlowContainer.new()
+	palette_flow.add_theme_constant_override("h_separation", 6)
+	palette_flow.add_theme_constant_override("v_separation", 6)
+	pal_panel.add_child(palette_flow)
 
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 12)
@@ -144,12 +171,102 @@ func _build_ui() -> void:
 	clear.pressed.connect(_on_clear)
 	buttons.add_child(clear)
 
+	_build_editor()
+
+	# Caret is added last so it draws above the editor overlay too.
 	caret = ColorRect.new()
 	caret.color = Color("fdcb6e")
 	caret.size = Vector2(6, BLOCK)
 	caret.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	caret.visible = false
 	add_child(caret)
+
+
+func _build_editor() -> void:
+	editor = Control.new()
+	editor.set_anchors_preset(Control.PRESET_FULL_RECT)
+	editor.visible = false
+	add_child(editor)
+
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.75)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	editor.add_child(dim)
+
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 30)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	editor.add_child(margin)
+
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(center)
+
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(640, 0)
+	panel.add_theme_stylebox_override("panel", _panel_style(Color("1e2430")))
+	center.add_child(panel)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	panel.add_child(v)
+
+	editor_title = _label("New function")
+	editor_title.add_theme_font_size_override("font_size", 32)
+	editor_title.add_theme_color_override("font_color", Color.WHITE)
+	v.add_child(editor_title)
+
+	editor_name = LineEdit.new()
+	editor_name.placeholder_text = "Function name"
+	editor_name.max_length = 8
+	editor_name.custom_minimum_size = Vector2(0, 70)
+	editor_name.add_theme_font_size_override("font_size", 30)
+	v.add_child(editor_name)
+
+	v.add_child(_label("BODY  (drag blocks here)"))
+	editor_body = _make_strip(220)
+	v.add_child(editor_body.panel)
+
+	v.add_child(_label("BLOCKS"))
+	var pp := PanelContainer.new()
+	pp.add_theme_stylebox_override("panel", _panel_style(Color("262b33")))
+	v.add_child(pp)
+	editor_palette = HFlowContainer.new()
+	editor_palette.add_theme_constant_override("h_separation", 6)
+	editor_palette.add_theme_constant_override("v_separation", 6)
+	pp.add_child(editor_palette)
+
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	v.add_child(row)
+	var cancel := _button("Cancel", Color("636e72"))
+	cancel.pressed.connect(_close_editor)
+	row.add_child(cancel)
+	editor_confirm = _button("CREATE", Color("8e44ad"))
+	editor_confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	editor_confirm.pressed.connect(_confirm_editor)
+	row.add_child(editor_confirm)
+
+
+func _make_strip(min_height: float) -> Strip:
+	var s := Strip.new()
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(0, min_height)
+	panel.add_theme_stylebox_override("panel", _panel_style(Color("2d3436")))
+	var scroll := ScrollContainer.new()
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	panel.add_child(scroll)
+	var flow := HFlowContainer.new()
+	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	flow.add_theme_constant_override("h_separation", 6)
+	flow.add_theme_constant_override("v_separation", 6)
+	scroll.add_child(flow)
+	s.panel = panel
+	s.flow = flow
+	return s
 
 
 func _label(text: String) -> Label:
@@ -183,23 +300,132 @@ func _button(text: String, c: Color) -> Button:
 	return b
 
 
+# ---------------------------------------------------------------- blocks & palettes
+
+func _make_block(cmd: int, interactive := true) -> CommandBlock:
+	var b := CommandBlock.make(cmd, BLOCK)
+	if cmd >= FUNC_BASE:
+		b.title = functions[cmd - FUNC_BASE]["name"]
+	if interactive:
+		b.pressed.connect(_on_block_pressed)
+	return b
+
+
+func _clear_children(node: Node) -> void:
+	for c in node.get_children():
+		node.remove_child(c)
+		c.queue_free()
+
+
+func _rebuild_palette() -> void:
+	_clear_children(palette_flow)
+	for c in PRIMITIVES:
+		palette_flow.add_child(_make_block(c))
+	for i in functions.size():
+		var b := _make_block(FUNC_BASE + i)
+		b.set_meta("edit_index", i)   # a tap (press + release without moving) opens the editor
+		palette_flow.add_child(b)
+	var add := Button.new()
+	add.text = "+\nFUNCTION"
+	add.custom_minimum_size = Vector2(BLOCK, BLOCK)
+	add.add_theme_font_size_override("font_size", 16)
+	var st := StyleBoxFlat.new()
+	st.bg_color = Color(0, 0, 0, 0)
+	st.border_color = CommandBlock.FUNC_COLOR.lightened(0.3)
+	st.set_border_width_all(4)
+	st.set_corner_radius_all(14)
+	for state in ["normal", "hover", "pressed", "disabled"]:
+		add.add_theme_stylebox_override(state, st)
+	add.pressed.connect(_open_editor.bind(-1))
+	palette_flow.add_child(add)
+
+
+func _rebuild_editor_palette() -> void:
+	_clear_children(editor_palette)
+	for c in PRIMITIVES:
+		editor_palette.add_child(_make_block(c))
+	# A function may only call functions created before it, so there are never cycles.
+	var limit := functions.size() if editing_index < 0 else editing_index
+	for i in limit:
+		editor_palette.add_child(_make_block(FUNC_BASE + i))
+
+
+# ---------------------------------------------------------------- function editor
+
+func _open_editor(index: int) -> void:
+	if running:
+		msg_label.text = "Press Reset before editing functions."
+		return
+	editing_index = index
+	for b in editor_body.blocks:
+		b.queue_free()
+	editor_body.blocks.clear()
+	_clear_children(editor_body.flow)
+	if index < 0:
+		editor_title.text = "New function"
+		editor_name.text = "func%d" % (functions.size() + 1)
+		editor_confirm.text = "CREATE"
+	else:
+		editor_title.text = "Edit function"
+		editor_name.text = functions[index]["name"]
+		editor_confirm.text = "SAVE"
+		for c in functions[index]["cmds"]:
+			var b := _make_block(int(c))
+			b.strip = editor_body
+			editor_body.flow.add_child(b)
+			editor_body.blocks.append(b)
+	_rebuild_editor_palette()
+	editor.visible = true
+
+
+func _close_editor() -> void:
+	editor.visible = false
+	caret.visible = false
+
+
+func _confirm_editor() -> void:
+	var fname := editor_name.text.strip_edges()
+	if fname.is_empty() or editor_body.blocks.is_empty():
+		editor_title.text = "Needs a name and at least one block"
+		return
+	var cmds: Array[int] = []
+	for b in editor_body.blocks:
+		cmds.append(b.cmd)
+	var data := {"name": fname, "cmds": cmds}
+	if editing_index < 0:
+		functions.append(data)
+	else:
+		functions[editing_index] = data
+	_save_data()
+	_rebuild_palette()
+	# Refresh function blocks already placed in the program.
+	for b in blocks:
+		if b.cmd >= FUNC_BASE:
+			b.title = functions[b.cmd - FUNC_BASE]["name"]
+			b.queue_redraw()
+	_close_editor()
+
+
 # ---------------------------------------------------------------- dragging
 
 func _on_block_pressed(block: CommandBlock) -> void:
 	if running or ghost != null:
 		return
 	drag_cmd = block.cmd
-	if block.in_program:
-		blocks.erase(block)
-		program_flow.remove_child(block)
+	drag_edit_index = block.get_meta("edit_index", -1)
+	drag_start = get_global_mouse_position()
+	if block.strip != null:
+		var s: Strip = block.strip
+		s.blocks.erase(block)
+		s.flow.remove_child(block)
 		block.queue_free()
 		_update_info()
-	ghost = CommandBlock.make(drag_cmd, BLOCK)
+	ghost = _make_block(drag_cmd, false)
 	ghost.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	ghost.modulate = Color(1, 1, 1, 0.85)
 	ghost.z_index = 100
 	add_child(ghost)
-	_move_ghost(get_global_mouse_position())
+	_move_ghost(drag_start)
 
 
 func _input(event: InputEvent) -> void:
@@ -211,54 +437,78 @@ func _input(event: InputEvent) -> void:
 		_drop(event.position)
 
 
+func _strip_at(p: Vector2) -> Strip:
+	var s: Strip = editor_body if editor.visible else program
+	if s.panel.get_global_rect().has_point(p):
+		return s
+	return null
+
+
 func _move_ghost(p: Vector2) -> void:
 	ghost.global_position = p - ghost.size * 0.5
-	if program_panel.get_global_rect().has_point(p):
-		_show_caret(_insert_index(p))
+	var s := _strip_at(p)
+	if s != null:
+		_show_caret(s, _insert_index(s, p))
 	else:
 		caret.visible = false
 
 
 func _drop(p: Vector2) -> void:
-	if program_panel.get_global_rect().has_point(p):
+	var tapped := drag_edit_index >= 0 and (p - drag_start).length() < 16.0
+	var s := _strip_at(p)
+	var edit := drag_edit_index
+	if not tapped and s != null:
 		msg_label.text = ""
-		var idx := _insert_index(p)
-		var b := CommandBlock.make(drag_cmd, BLOCK)
-		b.in_program = true
-		b.pressed.connect(_on_block_pressed)
-		program_flow.add_child(b)
-		program_flow.move_child(b, idx)
-		blocks.insert(idx, b)
+		var idx := _insert_index(s, p)
+		var b := _make_block(drag_cmd)
+		b.strip = s
+		s.flow.add_child(b)
+		s.flow.move_child(b, idx)
+		s.blocks.insert(idx, b)
 		_update_info()
 	ghost.queue_free()
 	ghost = null
 	drag_cmd = -1
+	drag_edit_index = -1
 	caret.visible = false
+	if tapped:
+		_open_editor(edit)
 
 
-func _insert_index(p: Vector2) -> int:
-	for i in blocks.size():
-		var r := blocks[i].get_global_rect()
+func _insert_index(s: Strip, p: Vector2) -> int:
+	for i in s.blocks.size():
+		var r := s.blocks[i].get_global_rect()
 		if p.y < r.position.y:
 			return i
 		if p.y <= r.end.y and p.x < r.get_center().x:
 			return i
-	return blocks.size()
+	return s.blocks.size()
 
 
-func _show_caret(idx: int) -> void:
+func _show_caret(s: Strip, idx: int) -> void:
 	caret.visible = true
-	if blocks.is_empty():
-		caret.global_position = program_panel.get_global_rect().position + Vector2(10, 10)
-	elif idx < blocks.size():
-		var r := blocks[idx].get_global_rect()
+	if s.blocks.is_empty():
+		caret.global_position = s.panel.get_global_rect().position + Vector2(10, 10)
+	elif idx < s.blocks.size():
+		var r := s.blocks[idx].get_global_rect()
 		caret.global_position = r.position + Vector2(-6, 0)
 	else:
-		var r := blocks[-1].get_global_rect()
+		var r := s.blocks[-1].get_global_rect()
 		caret.global_position = Vector2(r.end.x + 1, r.position.y)
 
 
 # ---------------------------------------------------------------- running
+
+func _expand(cmd: int) -> Array[int]:
+	## Flattens a block into primitive commands (functions expand recursively).
+	var out: Array[int] = []
+	if cmd < FUNC_BASE:
+		out.append(cmd)
+		return out
+	for c in functions[cmd - FUNC_BASE]["cmds"]:
+		out.append_array(_expand(int(c)))
+	return out
+
 
 func _on_play() -> void:
 	if won:
@@ -303,15 +553,17 @@ func _on_play() -> void:
 func _run_program(my_run: int) -> bool:
 	## Runs the program once. Returns true if the robot reached the flag.
 	for b in blocks:
-		if stop_requested or my_run != run_id:
-			return false
 		b.highlighted = true
-		await board.execute(b.cmd)
-		if my_run != run_id:
-			return false
+		for c in _expand(b.cmd):
+			if stop_requested or my_run != run_id:
+				return false
+			await board.execute(c)
+			if my_run != run_id:
+				return false
+			if board.at_flag():
+				b.highlighted = false
+				return true
 		b.highlighted = false
-		if board.at_flag():
-			return true
 	return false
 
 
@@ -319,7 +571,7 @@ func _pay_out() -> void:
 	var last := level_idx == Levels.LIST.size() - 1
 	var reward := maxi(0, BASE_REWARD + _best() - blocks.size())
 	money += reward
-	_save_money()
+	_save_data()
 	_update_info()
 	msg_label.text = "Flag reached with %d blocks (best %d)! +$%d" % [blocks.size(), _best(), reward]
 	play_button.text = "AGAIN ▶" if last else "NEXT LEVEL ▶"
