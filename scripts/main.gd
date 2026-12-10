@@ -25,6 +25,7 @@ var running := false
 var stop_requested := false
 var level_idx := 0
 var won := false
+var run_id := 0
 var money := 0
 var info_label: Label
 var msg_label: Label
@@ -53,6 +54,7 @@ func _save_money() -> void:
 
 
 func _load_level(i: int) -> void:
+	_cancel_run()
 	level_idx = i
 	won = false
 	for b in blocks:
@@ -267,46 +269,83 @@ func _on_play() -> void:
 		return
 	if blocks.is_empty():
 		return
+	run_id += 1
+	var my_run := run_id
 	running = true
 	stop_requested = false
-	board.reset()
 	msg_label.text = ""
 	play_button.text = "■  STOP"
 	reset_button.disabled = true
-	for b in blocks:
-		if stop_requested:
+
+	var rewarded := false
+	while true:
+		board.reset()
+		var reached := await _run_program(my_run)
+		if my_run != run_id:
+			return  # cancelled by reset / level change
+		if not reached:
 			break
-		b.highlighted = true
-		await board.execute(b.cmd)
-		if is_instance_valid(b):
-			b.highlighted = false
-		if board.at_flag():
+		if not rewarded:
+			rewarded = true
 			won = true
-			break
+			_pay_out()
+		# Level done: the robot reappears at the start and replays the program.
+		await get_tree().create_timer(0.8).timeout
+		if my_run != run_id:
+			return
+
 	for b in blocks:
 		b.highlighted = false
 	running = false
 	reset_button.disabled = false
-	if won:
-		var last := level_idx == Levels.LIST.size() - 1
-		var reward := maxi(0, BASE_REWARD + _best() - blocks.size())
-		money += reward
-		_save_money()
-		_update_info()
-		msg_label.text = "Flag reached with %d blocks (best %d)! +$%d" % [blocks.size(), _best(), reward]
-		play_button.text = "AGAIN ▶" if last else "NEXT LEVEL ▶"
-	else:
-		play_button.text = "▶  PLAY"
-		if not stop_requested:
-			msg_label.text = "The robot didn't reach the flag. Try again!"
+	play_button.text = "▶  PLAY"
+	if not stop_requested:
+		msg_label.text = "The robot didn't reach the flag. Try again!"
+
+
+func _run_program(my_run: int) -> bool:
+	## Runs the program once. Returns true if the robot reached the flag.
+	for b in blocks:
+		if stop_requested or my_run != run_id:
+			return false
+		b.highlighted = true
+		await board.execute(b.cmd)
+		if my_run != run_id:
+			return false
+		b.highlighted = false
+		if board.at_flag():
+			return true
+	return false
+
+
+func _pay_out() -> void:
+	var last := level_idx == Levels.LIST.size() - 1
+	var reward := maxi(0, BASE_REWARD + _best() - blocks.size())
+	money += reward
+	_save_money()
+	_update_info()
+	msg_label.text = "Flag reached with %d blocks (best %d)! +$%d" % [blocks.size(), _best(), reward]
+	play_button.text = "AGAIN ▶" if last else "NEXT LEVEL ▶"
+	reset_button.disabled = false
+
+
+func _cancel_run() -> void:
+	run_id += 1
+	board.stop()
+	running = false
+	stop_requested = false
+	for b in blocks:
+		b.highlighted = false
 
 
 func _on_reset() -> void:
-	if not running:
-		board.reset()
-		won = false
-		msg_label.text = ""
-		play_button.text = "▶  PLAY"
+	if running and not won:
+		return
+	_cancel_run()
+	board.reset()
+	won = false
+	msg_label.text = ""
+	play_button.text = "▶  PLAY"
 
 
 func _on_clear() -> void:

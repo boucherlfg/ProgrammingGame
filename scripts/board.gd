@@ -15,6 +15,7 @@ var face := 0               # 0=up 1=right 2=down 3=left
 var rang := 0.0             # animated rotation (radians)
 var trail: Array[Vector2] = []
 var speed := 0.35
+var _tw: Tween
 
 
 func _process(_delta: float) -> void:
@@ -31,7 +32,13 @@ func load_level(d: Dictionary) -> void:
 	reset()
 
 
+func stop() -> void:
+	if _tw and _tw.is_valid():
+		_tw.kill()
+
+
 func reset() -> void:
+	stop()
 	cell = start
 	rpos = start
 	face = start_face
@@ -58,11 +65,13 @@ func _move(dir: int) -> void:
 	if target.x < 0 or target.y < 0 or target.x >= GRID or target.y >= GRID or target in boxes:
 		# Bump into a wall or crate.
 		var t := create_tween()
+		_tw = t
 		t.tween_property(self, "rpos", cell + DIRS[dir] * 0.2, speed * 0.25)
 		t.tween_property(self, "rpos", cell, speed * 0.25)
 		await t.finished
 		return
 	var tw := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_tw = tw
 	tw.tween_property(self, "rpos", target, speed)
 	await tw.finished
 	cell = target
@@ -72,6 +81,7 @@ func _move(dir: int) -> void:
 func _turn(dir: int) -> void:
 	face = (face + dir + 4) % 4
 	var tw := create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	_tw = tw
 	tw.tween_property(self, "rang", rang + dir * PI * 0.5, speed)
 	await tw.finished
 
