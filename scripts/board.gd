@@ -14,7 +14,7 @@ var rpos := start           # animated position, in cell units
 var face := 0               # 0=up 1=right 2=down 3=left
 var rang := 0.0             # animated rotation (radians)
 var trail: Array[Vector2] = []
-var speed := 0.35
+var speed := 0.7
 var _tw: Tween
 
 

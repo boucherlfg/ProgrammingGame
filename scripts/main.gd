@@ -4,7 +4,8 @@ extends Control
 
 const BLOCK := 100.0
 const SAVE_PATH := "user://save.cfg"
-const BASE_REWARD := 5
+const BASE_REWARD := 1
+const REWARD_PER_SAVED := 1
 const FUNC_BASE := CommandBlock.FUNC_BASE
 const PRIMITIVES: Array[int] = [
 	CommandBlock.Cmd.FORWARD, CommandBlock.Cmd.BACK,
@@ -581,7 +582,8 @@ func _run_program(my_run: int) -> bool:
 
 func _pay_out() -> void:
 	var last := level_idx == Levels.LIST.size() - 1
-	var reward := maxi(0, BASE_REWARD + _best() - blocks.size())
+	var saved := maxi(0, _best() - blocks.size())
+	var reward := BASE_REWARD + REWARD_PER_SAVED * saved
 	money += reward
 	_save_data()
 	_update_info()
