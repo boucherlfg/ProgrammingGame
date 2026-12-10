@@ -225,6 +225,11 @@ func _build_editor() -> void:
 	editor_name.custom_minimum_size = Vector2(0, 70)
 	editor_name.add_theme_font_size_override("font_size", 30)
 	v.add_child(editor_name)
+	if OS.has_feature("web"):
+		# The web virtual keyboard doesn't deliver text on some phones, so use the
+		# browser's own prompt dialog instead when the field is tapped.
+		editor_name.editable = false
+		editor_name.gui_input.connect(_on_name_gui_input)
 
 	v.add_child(_label("BODY  (drag blocks here)"))
 	editor_body = _make_strip(220)
@@ -249,6 +254,13 @@ func _build_editor() -> void:
 	editor_confirm.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	editor_confirm.pressed.connect(_confirm_editor)
 	row.add_child(editor_confirm)
+
+
+func _on_name_gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed:
+		var res = JavaScriptBridge.eval("window.prompt('Function name (max 8 characters)', %s)" % JSON.stringify(editor_name.text))
+		if res != null:
+			editor_name.text = str(res).strip_edges().left(8)
 
 
 func _make_strip(min_height: float) -> Strip:
