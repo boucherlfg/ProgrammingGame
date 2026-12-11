@@ -161,6 +161,15 @@ func _apply_upgrades() -> void:
 func _open_shop() -> void:
 	_refresh_shop()
 	shop.visible = true
+	_relayout_overlay(shop)
+
+
+func _relayout_overlay(overlay: Control) -> void:
+	## Overlays start hidden, so their size can be stale until the window is resized.
+	## Force a full-screen layout now and again next frame.
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	await get_tree().process_frame
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 
 
 func _refresh_shop() -> void:
@@ -174,6 +183,7 @@ func _refresh_shop() -> void:
 		shop_rows.add_child(row)
 		var text := VBoxContainer.new()
 		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		text.custom_minimum_size = Vector2(380, 0)   # gives the wrapped description a width
 		row.add_child(text)
 		var name_l := _label("%s  (%d/%d)" % [u["name"], lvl, u["max"]])
 		name_l.add_theme_font_size_override("font_size", 26)
@@ -571,6 +581,7 @@ func _open_editor(index: int) -> void:
 			editor_body.blocks.append(b)
 	_rebuild_editor_palette()
 	editor.visible = true
+	_relayout_overlay(editor)
 
 
 func _close_editor() -> void:
