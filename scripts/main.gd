@@ -34,6 +34,8 @@ var palette_flow: HFlowContainer
 var play_button: Button
 var reset_button: Button
 var info_label: Label
+var prev_button: Button
+var next_button: Button
 var msg_label: Label
 var caret: ColorRect
 
@@ -49,6 +51,7 @@ var editing_index := -1                 # -1 = creating a new function
 # Persistent data
 var functions: Array[Dictionary] = []   # [{ "name": String, "cmds": Array[int] }]
 var money := 0
+var total_earned := 0                    # lifetime coins earned; unlocks levels
 var upgrades := {}                       # upgrade id -> level bought
 
 # Shop overlay
@@ -90,6 +93,7 @@ func _load_data() -> void:
 	if cf.load(SAVE_PATH) != OK:
 		return
 	money = cf.get_value("save", "money", 0)
+	total_earned = maxi(int(cf.get_value("save", "total_earned", 0)), money)
 	var up: Dictionary = cf.get_value("save", "upgrades", {})
 	for k in up:
 		upgrades[str(k)] = int(up[k])
@@ -104,6 +108,7 @@ func _load_data() -> void:
 func _save_data() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("save", "money", money)
+	cf.set_value("save", "total_earned", total_earned)
 	cf.set_value("save", "functions", functions)
 	cf.set_value("save", "upgrades", upgrades)
 	cf.save(SAVE_PATH)
@@ -120,7 +125,29 @@ func _cost(u: Dictionary) -> int:
 
 
 func _coin_value() -> int:
-	return 1 + _lvl("coin")
+	return (1 + _lvl("coin")) * int(Levels.LIST[level_idx]["coin_mult"])
+
+
+func _is_unlocked(i: int) -> bool:
+	return total_earned >= int(Levels.LIST[i]["unlock"])
+
+
+func _go_to_level(delta: int) -> void:
+	var ni := level_idx + delta
+	if ni >= 0 and ni < Levels.LIST.size() and _is_unlocked(ni):
+		_load_level(ni)
+
+
+func _update_play_label() -> void:
+	if not won:
+		return
+	var ni := level_idx + 1
+	if ni >= Levels.LIST.size():
+		play_button.text = "LAST LEVEL"
+	elif _is_unlocked(ni):
+		play_button.text = "NEXT LEVEL ▶"
+	else:
+		play_button.text = "NEXT: $%d more" % (int(Levels.LIST[ni]["unlock"]) - total_earned)
 
 
 func _function_slots() -> int:
@@ -191,8 +218,15 @@ func _load_level(i: int) -> void:
 
 
 func _update_info() -> void:
-	info_label.text = "Level %d/%d · %s\nBlocks %d  (best possible: %d)        $%d" % [
-		level_idx + 1, Levels.LIST.size(), Levels.LIST[level_idx]["name"], blocks.size(), _best(), money]
+	var t := "Level %d/%d · %s\nBlocks %d (best %d)    Coin $%d    You: $%d" % [
+		level_idx + 1, Levels.LIST.size(), Levels.LIST[level_idx]["name"],
+		blocks.size(), _best(), _coin_value(), money]
+	var ni := level_idx + 1
+	if ni < Levels.LIST.size() and not _is_unlocked(ni):
+		t += "\nNext level unlocks at $%d earned (now $%d)" % [int(Levels.LIST[ni]["unlock"]), total_earned]
+	info_label.text = t
+	prev_button.disabled = level_idx == 0
+	next_button.disabled = ni >= Levels.LIST.size() or not _is_unlocked(ni)
 
 
 # ---------------------------------------------------------------- UI construction
@@ -217,7 +251,19 @@ func _build_ui() -> void:
 	info_label = _label("")
 	info_label.add_theme_font_size_override("font_size", 26)
 	info_label.add_theme_color_override("font_color", Color.WHITE)
-	vbox.add_child(info_label)
+	var header := HBoxContainer.new()
+	header.add_theme_constant_override("separation", 10)
+	vbox.add_child(header)
+	prev_button = _button("<", Color("636e72"))
+	prev_button.custom_minimum_size = Vector2(70, 80)
+	prev_button.pressed.connect(_go_to_level.bind(-1))
+	header.add_child(prev_button)
+	info_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	header.add_child(info_label)
+	next_button = _button(">", Color("636e72"))
+	next_button.custom_minimum_size = Vector2(70, 80)
+	next_button.pressed.connect(_go_to_level.bind(1))
+	header.add_child(next_button)
 	msg_label = _label("")
 	msg_label.add_theme_font_size_override("font_size", 24)
 	msg_label.add_theme_color_override("font_color", Color("fdcb6e"))
@@ -696,16 +742,21 @@ func _set_highlight(list: Array) -> void:
 
 
 func _on_coin_collected() -> void:
-	money += _coin_value()
+	var v := _coin_value()
+	money += v
+	total_earned += v
 	_save_data()
 	_update_info()
+	_update_play_label()
 	if shop.visible:
 		_refresh_shop()
 
 
 func _on_play() -> void:
 	if won:
-		_load_level((level_idx + 1) % Levels.LIST.size())
+		# Keep replaying until the next level is unlocked, then move on.
+		if level_idx + 1 < Levels.LIST.size() and _is_unlocked(level_idx + 1):
+			_load_level(level_idx + 1)
 		return
 	if running:
 		stop_requested = true
@@ -760,9 +811,8 @@ func _run_program(my_run: int) -> bool:
 
 
 func _finish_level() -> void:
-	var last := level_idx == Levels.LIST.size() - 1
 	msg_label.text = "Flag reached with %d blocks (best %d)!" % [blocks.size(), _best()]
-	play_button.text = "AGAIN ▶" if last else "NEXT LEVEL ▶"
+	_update_play_label()
 	reset_button.disabled = false
 
 

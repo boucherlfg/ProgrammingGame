@@ -10,6 +10,8 @@ const LIST: Array[Dictionary] = [
 		"boxes": [],
 		"coins": [Vector2(3, 3)],
 		"best": 3,
+		"unlock": 0,      # lifetime money earned needed to enter
+		"coin_mult": 1,   # multiplies the value of every coin here
 	},
 	{
 		"name": "Around the corner",
@@ -18,6 +20,8 @@ const LIST: Array[Dictionary] = [
 		"boxes": [],
 		"coins": [Vector2(2, 2)],
 		"best": 6,
+		"unlock": 20,      # lifetime money earned needed to enter
+		"coin_mult": 2,   # multiplies the value of every coin here
 	},
 	{
 		"name": "Crates in the way",
@@ -26,6 +30,8 @@ const LIST: Array[Dictionary] = [
 		"boxes": [Vector2(3, 2), Vector2(3, 3), Vector2(3, 4)],
 		"coins": [Vector2(3, 1)],
 		"best": 8,
+		"unlock": 80,      # lifetime money earned needed to enter
+		"coin_mult": 4,   # multiplies the value of every coin here
 	},
 	{
 		"name": "Cross the warehouse",
@@ -34,5 +40,7 @@ const LIST: Array[Dictionary] = [
 		"boxes": [Vector2(0, 3), Vector2(2, 4), Vector2(2, 5), Vector2(2, 6), Vector2(4, 1)],
 		"coins": [Vector2(3, 2)],
 		"best": 12,
+		"unlock": 250,      # lifetime money earned needed to enter
+		"coin_mult": 8,   # multiplies the value of every coin here
 	},
 ]
