@@ -2,8 +2,12 @@ class_name Player
 extends Node2D
 ## The one character. Moves with WASD and is full of squash, stretch, dust and sound.
 
-const RADIUS := 30.0
-const MAX_SPEED := 430.0
+var radius := 30.0
+var max_speed := 430.0
+var keys: Array[int] = [KEY_A, KEY_D, KEY_W, KEY_S]  # left, right, up, down
+var enabled := true
+var fx_parent: Node = null
+var eye_color := Color("74b9ff")
 const ACCEL := 3400.0
 const FRICTION := 3000.0
 const STEP_DIST := 80.0
@@ -41,16 +45,18 @@ func _init() -> void:
 
 
 func _physics_process(delta: float) -> void:
-	var dir := Vector2(
-		float(Input.is_physical_key_pressed(KEY_D)) - float(Input.is_physical_key_pressed(KEY_A)),
-		float(Input.is_physical_key_pressed(KEY_S)) - float(Input.is_physical_key_pressed(KEY_W)))
+	var dir := Vector2.ZERO
+	if enabled:
+		dir = Vector2(
+			float(Input.is_physical_key_pressed(keys[1])) - float(Input.is_physical_key_pressed(keys[0])),
+			float(Input.is_physical_key_pressed(keys[3])) - float(Input.is_physical_key_pressed(keys[2])))
 	if dir.length() > 1.0:
 		dir = dir.normalized()
 
 	if dir != Vector2.ZERO:
 		if prev_dir != Vector2.ZERO and dir.dot(prev_dir) < -0.5 and vel.length() > 150.0:
 			_skid()
-		vel = vel.move_toward(dir * MAX_SPEED, ACCEL * delta)
+		vel = vel.move_toward(dir * max_speed, ACCEL * delta)
 		look = look.lerp(dir, minf(1.0, delta * 14.0))
 	else:
 		vel = vel.move_toward(Vector2.ZERO, FRICTION * delta)
@@ -90,13 +96,24 @@ func _physics_process(delta: float) -> void:
 	queue_redraw()
 
 
+func set_colors(body: Color, border: Color, eyes: Color) -> void:
+	_body.bg_color = body
+	_body.border_color = border
+	eye_color = eyes
+
+
+func _burst(pos: Vector2, color: Color, amount := 12, speed := 220.0, life := 0.5, size := 5.0,
+		dir := Vector2.UP, spread := 180.0) -> void:
+	Fx.burst(pos, color, amount, speed, life, size, dir, spread, Vector2.ZERO, fx_parent)
+
+
 func _feet() -> Vector2:
-	return global_position + Vector2(0, RADIUS * 0.9)
+	return global_position + Vector2(0, radius * 0.9)
 
 
 func _start_moving() -> void:
 	sq_vel -= 3.5
-	Fx.burst(_feet(), Color(0.8, 0.85, 0.95, 0.5), 6, 90.0, 0.4, 5.0, Vector2.UP, 70.0)
+	_burst(_feet(), Color(0.8, 0.85, 0.95, 0.5), 6, 90.0, 0.4, 5.0, Vector2.UP, 70.0)
 
 
 func _stop_moving() -> void:
@@ -106,18 +123,18 @@ func _stop_moving() -> void:
 func _skid() -> void:
 	Fx.sfx("step", 0.7, -8.0)
 	sq_vel += 4.0
-	Fx.burst(_feet(), Color(0.8, 0.85, 0.95, 0.6), 10, 150.0, 0.45, 6.0, -vel.normalized(), 50.0)
+	_burst(_feet(), Color(0.8, 0.85, 0.95, 0.6), 10, 150.0, 0.45, 6.0, -vel.normalized(), 50.0)
 
 
 func _step() -> void:
 	Fx.sfx("step", randf_range(0.85, 1.25), -13.0)
 	sq_vel += 1.8
-	Fx.burst(_feet(), Color(0.8, 0.85, 0.95, 0.35), 3, 60.0, 0.35, 4.0, Vector2.UP, 90.0)
+	_burst(_feet(), Color(0.8, 0.85, 0.95, 0.35), 3, 60.0, 0.35, 4.0, Vector2.UP, 90.0)
 
 
 func _collide() -> void:
-	var lo := bounds.position + Vector2(RADIUS, RADIUS)
-	var hi := bounds.end - Vector2(RADIUS, RADIUS)
+	var lo := bounds.position + Vector2(radius, radius)
+	var hi := bounds.end - Vector2(radius, radius)
 	var hit := Vector2.ZERO
 	var impact := 0.0
 	if position.x < lo.x:
@@ -147,32 +164,32 @@ func _collide() -> void:
 func _bump(normal: Vector2, impact: float) -> void:
 	bump_cd = 0.25
 	Fx.sfx("bump", randf_range(0.95, 1.1))
-	Fx.shake(clampf(impact / MAX_SPEED * 0.5, 0.15, 0.5))
+	Fx.shake(clampf(impact / max_speed * 0.5, 0.15, 0.5))
 	sq_vel += 7.0
 	vel += normal * 110.0
-	Fx.burst(global_position - normal * RADIUS, Color(0.8, 0.85, 0.95, 0.7), 8, 170.0, 0.4, 6.0, normal, 60.0)
+	_burst(global_position - normal * radius, Color(0.8, 0.85, 0.95, 0.7), 8, 170.0, 0.4, 6.0, normal, 60.0)
 
 
 func _draw() -> void:
 	var speed := vel.length()
-	var k := clampf(speed / MAX_SPEED, 0.0, 1.0)
+	var k := clampf(speed / max_speed, 0.0, 1.0)
 	var bob := -absf(sin(walk_t)) * 9.0 * k
 	var sx := 1.0 + sq - k * 0.04
 	var sy := 1.0 - sq + k * 0.05
-	var lean := clampf(vel.x / MAX_SPEED, -1.0, 1.0) * 0.12
+	var lean := clampf(vel.x / max_speed, -1.0, 1.0) * 0.12
 
 	# Shadow (shrinks as the body hops up).
-	draw_set_transform(Vector2(0, RADIUS * 0.98), 0.0, Vector2(1.0 + bob * 0.015, 0.32))
-	draw_circle(Vector2.ZERO, RADIUS * 0.95, Color(0, 0, 0, 0.38))
+	draw_set_transform(Vector2(0, radius * 0.98), 0.0, Vector2(1.0 + bob * 0.015, 0.32))
+	draw_circle(Vector2.ZERO, radius * 0.95, Color(0, 0, 0, 0.38))
 
 	# Body is scaled around its centre, then shifted so the feet stay planted.
-	draw_set_transform(Vector2(0, bob + RADIUS * (1.0 - sy)), lean, Vector2(sx, sy))
+	draw_set_transform(Vector2(0, bob + radius * (1.0 - sy)), lean, Vector2(sx, sy))
 	var lift_a := maxf(0.0, sin(walk_t)) * 7.0 * k
 	var lift_b := maxf(0.0, -sin(walk_t)) * 7.0 * k
-	draw_style_box(_foot, Rect2(-24, RADIUS - 8 - lift_a, 18, 14))
-	draw_style_box(_foot, Rect2(6, RADIUS - 8 - lift_b, 18, 14))
+	draw_style_box(_foot, Rect2(-24, radius - 8 - lift_a, 18, 14))
+	draw_style_box(_foot, Rect2(6, radius - 8 - lift_b, 18, 14))
 
-	var half := RADIUS * 0.95
+	var half := radius * 0.95
 	draw_line(Vector2(0, -half), Vector2(ant.x, -half - 18.0 + ant.y), Color("b2bec3"), 4.0, true)
 	draw_circle(Vector2(ant.x, -half - 18.0 + ant.y), 7.0, Color("ff7675"))
 
@@ -182,7 +199,7 @@ func _draw() -> void:
 	for ex in [-10.0, 10.0]:
 		var c := Vector2(ex, -1.0) + eye
 		if blink > 0.0:
-			draw_line(c + Vector2(-5, 0), c + Vector2(5, 0), Color("74b9ff"), 3.0, true)
+			draw_line(c + Vector2(-5, 0), c + Vector2(5, 0), eye_color, 3.0, true)
 		else:
-			draw_circle(c, 5.5, Color("74b9ff"))
+			draw_circle(c, 5.5, eye_color)
 			draw_circle(c + Vector2(1.5, -1.5), 1.8, Color.WHITE)

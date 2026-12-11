@@ -20,6 +20,7 @@ var hint: Label
 var arrows := {}
 var unlocked := false
 var landed := 0
+var win: GameWindow
 
 
 func _ready() -> void:
@@ -149,7 +150,28 @@ func _land(key: ArrowKey, i: int) -> void:
 	Fx.burst(key.position, key.color, 16, 320.0, 0.5, 6.0)
 	landed += 1
 	if landed == KEY_ORDER.size():
-		_set_hint("Press the arrow keys!")
+		_open_window()
+
+
+func _open_window() -> void:
+	win = GameWindow.new()
+	win.position = Vector2(960, 205)
+	win.scale = Vector2.ZERO
+	win.rotation = 0.35
+	win.z_index = 5
+	add_child(win)
+	Fx.sfx("unlock", 0.8, -2.0)
+	Fx.flash(Color(1, 0.8, 0.4, 0.35), 0.35)
+	Fx.shake(0.5)
+	Fx.ring(win.position, Color("ff9f43"), 360.0, 0.6, 12.0)
+	Fx.burst(win.position, Color("ff9f43"), 28, 500.0, 0.8, 7.0, Vector2.UP, 180.0, Vector2(0, 300))
+	Fx.popup_text(Vector2(640, 330), "A NEW WINDOW!", Color("ff9f43"), 64)
+	var tw := create_tween().set_parallel(true)
+	tw.tween_property(win, "scale", Vector2.ONE, 0.8).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(win, "rotation", 0.0, 0.8).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_callback(win.activate)
+	win.reached.connect(func(_n: int) -> void: _set_hint("Arrow keys steer the other robot!"))
+	_set_hint("The arrow keys steer the other robot. Reach its button!")
 
 
 func _draw() -> void:

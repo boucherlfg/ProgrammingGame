@@ -3,8 +3,11 @@ extends Node2D
 ## The big diegetic floor button. Step on it to unlock the arrow keys.
 
 signal activated
+signal stepped   # every time someone steps onto it
 
 var radius := 95.0
+var show_hint := true
+var fx_parent: Node = null
 var depth := 0.0          # 0 = raised, 1 = fully pressed (springs, so it overshoots)
 var depth_vel := 0.0
 var pressed := false
@@ -25,17 +28,26 @@ func set_player_on(on: bool) -> void:
 
 
 func _on_press() -> void:
+	stepped.emit()
 	depth_vel += 7.0
 	flash = 1.0
 	Fx.sfx("press")
 	Fx.shake(0.3)
-	Fx.ring(global_position, Color("ff6b81") if not activated_once else Color("7bed9f"), radius * 2.0, 0.5, 10.0)
-	Fx.burst(global_position, Color("ffa502"), 18, 320.0, 0.55, 6.0)
+	_ring(global_position, Color("ff6b81") if not activated_once else Color("7bed9f"), radius * 2.0, 0.5, 10.0)
+	_burst(global_position, Color("ffa502"), 18, 320.0, 0.55, 6.0)
 	if not activated_once:
 		activated_once = true
 		create_tween().tween_property(self, "act", 1.0, 0.5)
 		await get_tree().create_timer(0.15).timeout
 		activated.emit()
+
+
+func _burst(pos: Vector2, color: Color, amount := 12, speed := 220.0, life := 0.5, size := 5.0) -> void:
+	Fx.burst(pos, color, amount, speed, life, size, Vector2.UP, 180.0, Vector2.ZERO, fx_parent)
+
+
+func _ring(pos: Vector2, color: Color, max_radius := 120.0, duration := 0.5, width := 8.0) -> void:
+	Fx.ring(pos, color, max_radius, duration, width, fx_parent)
 
 
 func _process(delta: float) -> void:
@@ -72,7 +84,7 @@ func _draw() -> void:
 	if flash > 0.0:
 		draw_circle(Vector2(0, -lift), r, Color(1, 1, 1, flash * 0.6))
 
-	if not activated_once:
+	if not activated_once and show_hint:
 		var bob := sin(t * 4.0) * 7.0
 		var font := ThemeDB.fallback_font
 		draw_string(font, Vector2(-150, -radius - 62 + bob), "STEP ON ME", HORIZONTAL_ALIGNMENT_CENTER, 300, 32, Color.WHITE)

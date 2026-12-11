@@ -99,8 +99,9 @@ func sfx(sound: String, pitch := 1.0, volume_db := -4.0) -> void:
 
 
 func burst(pos: Vector2, color: Color, amount := 12, speed := 220.0, life := 0.5, size := 5.0,
-		dir := Vector2.UP, spread := 180.0, gravity := Vector2.ZERO) -> void:
-	if world == null:
+		dir := Vector2.UP, spread := 180.0, gravity := Vector2.ZERO, parent: Node = null) -> void:
+	var w: Node = parent if parent else world
+	if w == null:
 		return
 	var p := CPUParticles2D.new()
 	p.position = pos
@@ -122,13 +123,14 @@ func burst(pos: Vector2, color: Color, amount := 12, speed := 220.0, life := 0.5
 	g.set_color(1, Color(color, 0.0))
 	p.color_ramp = g
 	p.z_index = 20
-	world.add_child(p)
+	w.add_child(p)
 	p.emitting = true
 	get_tree().create_timer(life + 0.3).timeout.connect(p.queue_free)
 
 
-func ring(pos: Vector2, color: Color, max_radius := 120.0, duration := 0.5, width := 8.0) -> void:
-	if world == null:
+func ring(pos: Vector2, color: Color, max_radius := 120.0, duration := 0.5, width := 8.0, parent: Node = null) -> void:
+	var w: Node = parent if parent else world
+	if w == null:
 		return
 	var r := FxRing.new()
 	r.position = pos
@@ -136,14 +138,15 @@ func ring(pos: Vector2, color: Color, max_radius := 120.0, duration := 0.5, widt
 	r.max_r = max_radius
 	r.width = width
 	r.z_index = 19
-	world.add_child(r)
+	w.add_child(r)
 	var tw := r.create_tween()
 	tw.tween_property(r, "t", 1.0, duration)
 	tw.tween_callback(r.queue_free)
 
 
-func popup_text(pos: Vector2, text: String, color := Color.WHITE, font_size := 48, rise := 90.0) -> void:
-	if world == null:
+func popup_text(pos: Vector2, text: String, color := Color.WHITE, font_size := 48, rise := 90.0, parent: Node = null) -> void:
+	var w: Node = parent if parent else world
+	if w == null:
 		return
 	var l := Label.new()
 	l.text = text
@@ -158,7 +161,7 @@ func popup_text(pos: Vector2, text: String, color := Color.WHITE, font_size := 4
 	l.add_theme_constant_override("outline_size", 14)
 	l.z_index = 50
 	l.scale = Vector2(0.2, 0.2)
-	world.add_child(l)
+	w.add_child(l)
 	var tw := l.create_tween()
 	tw.tween_property(l, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	tw.parallel().tween_property(l, "position:y", l.position.y - rise, 1.4).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
