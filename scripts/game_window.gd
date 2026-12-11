@@ -19,7 +19,6 @@ const KEY_COLOR := {
 	"down": Color("feca57"), "right": Color("1dd1a1"),
 }
 const KEY_PITCH := {"up": 1.26, "left": 1.0, "down": 0.84, "right": 1.5}
-const KEY_CLUSTER := Rect2(214, 28, 292, 218)   # where the button must not respawn
 
 signal reached(count: int)
 signal first_reached
@@ -34,7 +33,6 @@ var button: BigButton
 var world: Node2D
 var keys := {}                 # direction name -> ArrowKey inside this window
 var count := 0
-var has_keys := false          # set once spawn_keys() has run
 var active := false
 var dragging := false
 var _landed := 0
@@ -200,38 +198,13 @@ func _on_stepped() -> void:
 	var tw := create_tween()
 	tw.tween_property(self, "scale", Vector2.ONE * 1.07, 0.08)
 	tw.tween_property(self, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-	if has_keys:
-		return   # a window with keycaps keeps its button where it is
-	await get_tree().create_timer(0.9).timeout
-	_relocate()
-
-
-func _relocate() -> void:
-	var best := Vector2(150, 60)
-	var best_d := -1.0
-	for i in 40:
-		var pos := Vector2(randf_range(60.0, W - 60.0), randf_range(55.0, H - 55.0))
-		if not keys.is_empty() and KEY_CLUSTER.has_point(pos):
-			continue
-		var d := pos.distance_to(player.position)
-		if d > best_d:
-			best_d = d
-			best = pos
-		if d > 150.0:
-			break
-	button.position = best
-	button.activated_once = false
-	button.act = 0.0
-	button.scale = Vector2.ZERO
-	create_tween().tween_property(button, "scale", Vector2.ONE, 0.6).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-	Fx.sfx("pop", 1.3, -8.0)
-	Fx.burst(best, accent, 14, 240.0, 0.5, 5.0, Vector2.UP, 180.0, Vector2.ZERO, world)
+	await get_tree().create_timer(0.3).timeout
+	button.vanish()
 
 
 # ------------------------------------------------------------------ arrow keycaps inside this window
 
 func spawn_keys() -> void:
-	has_keys = true
 	for i in KEY_ORDER.size():
 		_spawn_key(KEY_ORDER[i], i)
 

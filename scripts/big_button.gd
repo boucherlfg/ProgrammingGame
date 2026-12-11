@@ -11,6 +11,7 @@ var fx_parent: Node = null
 var depth := 0.0          # 0 = raised, 1 = fully pressed (springs, so it overshoots)
 var depth_vel := 0.0
 var pressed := false
+var gone := false
 var activated_once := false
 var act := 0.0            # 0 = red, 1 = green
 var flash := 0.0
@@ -18,7 +19,7 @@ var t := 0.0
 
 
 func set_player_on(on: bool) -> void:
-	if on == pressed:
+	if gone or on == pressed:
 		return
 	pressed = on
 	if on:
@@ -40,6 +41,20 @@ func _on_press() -> void:
 		create_tween().tween_property(self, "act", 1.0, 0.5)
 		await get_tree().create_timer(0.15).timeout
 		activated.emit()
+
+
+func vanish() -> void:
+	## Pop out of existence once it has been pressed.
+	if gone:
+		return
+	gone = true
+	pressed = false
+	Fx.sfx("pop", 0.6, -6.0)
+	_burst(global_position, Color("ffa502"), 14, 260.0, 0.45, 5.0)
+	var tw := create_tween()
+	tw.tween_property(self, "scale", Vector2.ONE * 1.15, 0.08)
+	tw.tween_property(self, "scale", Vector2.ZERO, 0.25).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func() -> void: visible = false)
 
 
 func _burst(pos: Vector2, color: Color, amount := 12, speed := 220.0, life := 0.5, size := 5.0) -> void:

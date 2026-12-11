@@ -137,6 +137,8 @@ func _on_unlocked() -> void:
 		Fx.burst(button.position, c, 24, 520.0, 0.9, 8.0, Vector2.UP, 180.0, Vector2(0, 400))
 	for i in KEY_ORDER.size():
 		_spawn_arrow(KEY_ORDER[i], i)
+	await get_tree().create_timer(0.3).timeout
+	button.vanish()
 
 
 func _spawn_arrow(dir: String, i: int) -> void:
