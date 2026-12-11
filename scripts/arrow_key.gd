@@ -8,6 +8,7 @@ var color := Color.WHITE
 var key_size := 120.0
 var pitch := 1.0
 var armed := false
+var fx_parent: Node = null
 
 var depth := 0.0
 var depth_vel := 0.0
@@ -58,8 +59,9 @@ func _refresh() -> void:
 		flash = 1.0
 		Fx.sfx("arrow", pitch)
 		Fx.shake(0.12)
-		Fx.ring(global_position, color, 110.0, 0.4, 7.0)
-		Fx.burst(global_position, color, 12, 280.0, 0.45, 5.0)
+		var k := scale.x
+		Fx.ring(global_position, color, 110.0 * k, 0.4, 7.0 * k + 1.0, fx_parent)
+		Fx.burst(global_position, color, 12, 280.0 * k, 0.45, 5.0, Vector2.UP, 180.0, Vector2.ZERO, fx_parent)
 	else:
 		Fx.sfx("release", pitch)
 

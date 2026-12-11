@@ -19,8 +19,10 @@ var camera: Camera2D
 var arrows := {}
 var unlocked := false
 var landed := 0
-var win: GameWindow
-var dragging_win := false
+var win2: GameWindow
+var win3: GameWindow
+var windows: Array[GameWindow] = []
+var drag_win: GameWindow = null
 var drag_off := Vector2.ZERO
 var ptr_key: ArrowKey = null
 
@@ -70,10 +72,16 @@ func _process(_delta: float) -> void:
 		var a: ArrowKey = arrows[k]
 		var rect := Rect2(a.position - Vector2(a.key_size, a.key_size) * 0.5, Vector2(a.key_size, a.key_size)).grow(-12.0)
 		a.set_player_on(rect.has_point(player.position))
-	if win:
-		var held := func(n: String) -> float:
-			return 1.0 if arrows.has(n) and arrows[n].pressed else 0.0
-		win.player.drive = Vector2(held.call("right") - held.call("left"), held.call("down") - held.call("up"))
+	if win2:
+		win2.player.drive = _drive_from(arrows)
+	if win3 and win2:
+		win3.player.drive = win2.drive_vector()
+
+
+func _drive_from(keys: Dictionary) -> Vector2:
+	var h := func(n: String) -> float:
+		return 1.0 if keys.has(n) and keys[n].pressed else 0.0
+	return Vector2(h.call("right") - h.call("left"), h.call("down") - h.call("up"))
 
 
 func _key_rect(a: ArrowKey) -> Rect2:
@@ -81,33 +89,39 @@ func _key_rect(a: ArrowKey) -> Rect2:
 
 
 func _input(event: InputEvent) -> void:
-	# Mouse / touch: drag the window by its title bar, or hold a keycap down.
+	# Mouse / touch: drag a window by its title bar, or hold a keycap down.
 	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
 		var p := get_global_mouse_position()
 		if event.pressed:
-			if win and win.active and win.title_rect().has_point(p):
-				dragging_win = true
-				drag_off = win.position - p
-				win.grab()
-				return
-			if win and win.body_rect().has_point(p):
-				return
+			for i in range(windows.size() - 1, -1, -1):
+				var w := windows[i]
+				if w.active and w.title_rect().has_point(p):
+					drag_win = w
+					drag_off = w.position - p
+					w.grab()
+					return
+				if w.body_rect().has_point(p):
+					var k := w.hit_key(p)
+					if k:
+						ptr_key = k
+						k.set_key_held(true)
+					return
 			for k in arrows:
 				if _key_rect(arrows[k]).has_point(p):
 					ptr_key = arrows[k]
 					ptr_key.set_key_held(true)
 					break
 		else:
-			if dragging_win:
-				dragging_win = false
-				win.drop()
+			if drag_win:
+				drag_win.drop()
+				drag_win = null
 			if ptr_key:
 				ptr_key.set_key_held(false)
 				ptr_key = null
-	elif event is InputEventMouseMotion and dragging_win:
+	elif event is InputEventMouseMotion and drag_win:
 		var half := Vector2(GameWindow.W, GameWindow.H + GameWindow.TITLE) * 0.5 + Vector2(8, 8)
-		win.position = (get_global_mouse_position() + drag_off).clamp(ROOM.position + half, ROOM.end - half)
-		win.tilt(event.relative.x)
+		drag_win.position = (get_global_mouse_position() + drag_off).clamp(ROOM.position + half, ROOM.end - half)
+		drag_win.tilt(event.relative.x)
 
 
 func _on_unlocked() -> void:
@@ -157,21 +171,42 @@ func _land(key: ArrowKey, i: int) -> void:
 
 
 func _open_window() -> void:
-	win = GameWindow.new()
-	win.position = Vector2(960, 205)
-	win.scale = Vector2.ZERO
-	win.rotation = 0.35
-	win.z_index = 5
-	add_child(win)
+	win2 = _make_window(Vector2(960, 205), Color("ff9f43"), Color("ffeaa7"), Color("e17055"))
+	win2.first_reached.connect(_on_win2_first_reached)
+
+
+func _on_win2_first_reached() -> void:
+	# The second robot reached its button: arrows appear in ITS window,
+	# and once they have landed a third window opens.
+	win2.keys_ready.connect(_open_third_window, CONNECT_ONE_SHOT)
+	win2.spawn_keys()
+
+
+func _open_third_window() -> void:
+	win3 = _make_window(Vector2(370, 205), Color("1dd1a1"), Color("c8f7e4"), Color("10ac84"))
+
+
+func _make_window(pos: Vector2, accent: Color, body: Color, eyes: Color) -> GameWindow:
+	var w := GameWindow.new()
+	w.accent = accent
+	w.body_color = body
+	w.eye_color = eyes
+	w.position = pos
+	w.scale = Vector2.ZERO
+	w.rotation = 0.35
+	w.z_index = 5
+	add_child(w)
+	windows.append(w)
 	Fx.sfx("unlock", 0.8, -2.0)
-	Fx.flash(Color(1, 0.8, 0.4, 0.35), 0.35)
+	Fx.flash(Color(accent, 0.35), 0.35)
 	Fx.shake(0.5)
-	Fx.ring(win.position, Color("ff9f43"), 360.0, 0.6, 12.0)
-	Fx.burst(win.position, Color("ff9f43"), 28, 500.0, 0.8, 7.0, Vector2.UP, 180.0, Vector2(0, 300))
+	Fx.ring(pos, accent, 360.0, 0.6, 12.0)
+	Fx.burst(pos, accent, 28, 500.0, 0.8, 7.0, Vector2.UP, 180.0, Vector2(0, 300))
 	var tw := create_tween().set_parallel(true)
-	tw.tween_property(win, "scale", Vector2.ONE, 0.8).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
-	tw.tween_property(win, "rotation", 0.0, 0.8).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
-	tw.chain().tween_callback(win.activate)
+	tw.tween_property(w, "scale", Vector2.ONE, 0.8).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	tw.tween_property(w, "rotation", 0.0, 0.8).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	tw.chain().tween_callback(w.activate)
+	return w
 
 
 func _draw() -> void:
