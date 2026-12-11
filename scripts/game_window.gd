@@ -34,6 +34,7 @@ var button: BigButton
 var world: Node2D
 var keys := {}                 # direction name -> ArrowKey inside this window
 var count := 0
+var has_keys := false          # set once spawn_keys() has run
 var active := false
 var dragging := false
 var _landed := 0
@@ -199,6 +200,8 @@ func _on_stepped() -> void:
 	var tw := create_tween()
 	tw.tween_property(self, "scale", Vector2.ONE * 1.07, 0.08)
 	tw.tween_property(self, "scale", Vector2.ONE, 0.4).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	if has_keys:
+		return   # a window with keycaps keeps its button where it is
 	await get_tree().create_timer(0.9).timeout
 	_relocate()
 
@@ -228,6 +231,7 @@ func _relocate() -> void:
 # ------------------------------------------------------------------ arrow keycaps inside this window
 
 func spawn_keys() -> void:
+	has_keys = true
 	for i in KEY_ORDER.size():
 		_spawn_key(KEY_ORDER[i], i)
 
