@@ -4,7 +4,14 @@ extends Control
 
 const BLOCK := 100.0
 const SAVE_PATH := "user://save.cfg"
-const COIN_VALUE := 1
+const REPEAT_COUNT := 3
+const BASE_SPEED := 0.7
+const UPGRADES: Array[Dictionary] = [
+	{"id": "speed", "name": "Robot speed", "desc": "The robot moves faster", "max": 5, "cost": 10, "growth": 1.8},
+	{"id": "coin", "name": "Coin value", "desc": "+$1 for every coin", "max": 5, "cost": 15, "growth": 1.8},
+	{"id": "slots", "name": "Function slots", "desc": "+1 function you can create", "max": 4, "cost": 25, "growth": 2.0},
+	{"id": "repeat", "name": "Repeat block", "desc": "Unlocks a block that repeats the next block x3", "max": 1, "cost": 40, "growth": 1.0},
+]
 const FUNC_BASE := CommandBlock.FUNC_BASE
 const PRIMITIVES: Array[int] = [
 	CommandBlock.Cmd.FORWARD, CommandBlock.Cmd.BACK,
@@ -42,6 +49,12 @@ var editing_index := -1                 # -1 = creating a new function
 # Persistent data
 var functions: Array[Dictionary] = []   # [{ "name": String, "cmds": Array[int] }]
 var money := 0
+var upgrades := {}                       # upgrade id -> level bought
+
+# Shop overlay
+var shop: Control
+var shop_title: Label
+var shop_rows: VBoxContainer
 
 # Drag state
 var ghost: CommandBlock = null
@@ -61,6 +74,7 @@ func _ready() -> void:
 	_build_ui()
 	board.coin_collected.connect(_on_coin_collected)
 	_load_data()
+	_apply_upgrades()
 	_rebuild_palette()
 	_load_level(0)
 
@@ -76,6 +90,9 @@ func _load_data() -> void:
 	if cf.load(SAVE_PATH) != OK:
 		return
 	money = cf.get_value("save", "money", 0)
+	var up: Dictionary = cf.get_value("save", "upgrades", {})
+	for k in up:
+		upgrades[str(k)] = int(up[k])
 	functions.clear()
 	for f in cf.get_value("save", "functions", []):
 		var cmds: Array[int] = []
@@ -88,7 +105,74 @@ func _save_data() -> void:
 	var cf := ConfigFile.new()
 	cf.set_value("save", "money", money)
 	cf.set_value("save", "functions", functions)
+	cf.set_value("save", "upgrades", upgrades)
 	cf.save(SAVE_PATH)
+
+
+# ---------------------------------------------------------------- upgrades & shop
+
+func _lvl(id: String) -> int:
+	return upgrades.get(id, 0)
+
+
+func _cost(u: Dictionary) -> int:
+	return int(round(u["cost"] * pow(u["growth"], _lvl(u["id"]))))
+
+
+func _coin_value() -> int:
+	return 1 + _lvl("coin")
+
+
+func _function_slots() -> int:
+	return 1 + _lvl("slots")
+
+
+func _apply_upgrades() -> void:
+	board.speed = BASE_SPEED * pow(0.8, _lvl("speed"))
+
+
+func _open_shop() -> void:
+	_refresh_shop()
+	shop.visible = true
+
+
+func _refresh_shop() -> void:
+	shop_title.text = "Shop        $%d" % money
+	_clear_children(shop_rows)
+	for u in UPGRADES:
+		var lvl := _lvl(u["id"])
+		var maxed := lvl >= int(u["max"])
+		var row := HBoxContainer.new()
+		row.add_theme_constant_override("separation", 12)
+		shop_rows.add_child(row)
+		var text := VBoxContainer.new()
+		text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		row.add_child(text)
+		var name_l := _label("%s  (%d/%d)" % [u["name"], lvl, u["max"]])
+		name_l.add_theme_font_size_override("font_size", 26)
+		name_l.add_theme_color_override("font_color", Color.WHITE)
+		text.add_child(name_l)
+		var desc := _label(u["desc"])
+		desc.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		text.add_child(desc)
+		var buy := _button("MAX" if maxed else "$%d" % _cost(u), Color("00b894"))
+		buy.custom_minimum_size = Vector2(150, 80)
+		buy.disabled = maxed or money < _cost(u)
+		buy.pressed.connect(_buy.bind(u))
+		row.add_child(buy)
+
+
+func _buy(u: Dictionary) -> void:
+	var cost := _cost(u)
+	if money < cost or _lvl(u["id"]) >= int(u["max"]):
+		return
+	money -= cost
+	upgrades[u["id"]] = _lvl(u["id"]) + 1
+	_save_data()
+	_apply_upgrades()
+	_rebuild_palette()
+	_update_info()
+	_refresh_shop()
 
 
 # ---------------------------------------------------------------- level
@@ -171,8 +255,15 @@ func _build_ui() -> void:
 	var clear := _button("Clear", Color("d63031"))
 	clear.pressed.connect(_on_clear)
 	buttons.add_child(clear)
+	var shop_button := _button("Shop", Color("f39c12"))
+	shop_button.pressed.connect(_open_shop)
+	buttons.add_child(shop_button)
+	for b in [reset_button, clear, shop_button]:
+		b.custom_minimum_size = Vector2(120, 90)
+		b.add_theme_font_size_override("font_size", 26)
 
 	_build_editor()
+	_build_shop()
 
 	# Caret is added last so it draws above the editor overlay too.
 	caret = ColorRect.new()
@@ -257,6 +348,44 @@ func _build_editor() -> void:
 	row.add_child(editor_confirm)
 
 
+func _build_shop() -> void:
+	shop = Control.new()
+	shop.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shop.visible = false
+	add_child(shop)
+	var dim := ColorRect.new()
+	dim.color = Color(0, 0, 0, 0.75)
+	dim.set_anchors_preset(Control.PRESET_FULL_RECT)
+	dim.mouse_filter = Control.MOUSE_FILTER_STOP
+	shop.add_child(dim)
+	var margin := MarginContainer.new()
+	margin.set_anchors_preset(Control.PRESET_FULL_RECT)
+	for side in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 30)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	shop.add_child(margin)
+	var center := CenterContainer.new()
+	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	margin.add_child(center)
+	var panel := PanelContainer.new()
+	panel.custom_minimum_size = Vector2(640, 0)
+	panel.add_theme_stylebox_override("panel", _panel_style(Color("1e2430")))
+	center.add_child(panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 16)
+	panel.add_child(v)
+	shop_title = _label("Shop")
+	shop_title.add_theme_font_size_override("font_size", 34)
+	shop_title.add_theme_color_override("font_color", Color("f9ca24"))
+	v.add_child(shop_title)
+	shop_rows = VBoxContainer.new()
+	shop_rows.add_theme_constant_override("separation", 14)
+	v.add_child(shop_rows)
+	var close := _button("Close", Color("636e72"))
+	close.pressed.connect(func(): shop.visible = false)
+	v.add_child(close)
+
+
 func _on_name_gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		var res = JavaScriptBridge.eval("window.prompt('Function name (max 8 characters)', %s)" % JSON.stringify(editor_name.text))
@@ -334,6 +463,8 @@ func _rebuild_palette() -> void:
 	_clear_children(palette_flow)
 	for c in PRIMITIVES:
 		palette_flow.add_child(_make_block(c))
+	if _lvl("repeat") > 0:
+		palette_flow.add_child(_make_block(CommandBlock.Cmd.REPEAT))
 	for i in functions.size():
 		var b := _make_block(FUNC_BASE + i)
 		b.set_meta("edit_index", i)   # a tap (press + release without moving) opens the editor
@@ -357,6 +488,8 @@ func _rebuild_editor_palette() -> void:
 	_clear_children(editor_palette)
 	for c in PRIMITIVES:
 		editor_palette.add_child(_make_block(c))
+	if _lvl("repeat") > 0:
+		editor_palette.add_child(_make_block(CommandBlock.Cmd.REPEAT))
 	# A function may only call functions created before it, so there are never cycles.
 	var limit := functions.size() if editing_index < 0 else editing_index
 	for i in limit:
@@ -368,6 +501,9 @@ func _rebuild_editor_palette() -> void:
 func _open_editor(index: int) -> void:
 	if running:
 		msg_label.text = "Press Reset before editing functions."
+		return
+	if index < 0 and functions.size() >= _function_slots():
+		msg_label.text = "No free function slots. Buy more in the shop."
 		return
 	editing_index = index
 	for b in editor_body.blocks:
@@ -512,21 +648,59 @@ func _show_caret(s: Strip, idx: int) -> void:
 
 # ---------------------------------------------------------------- running
 
-func _expand(cmd: int) -> Array[int]:
-	## Flattens a block into primitive commands (functions expand recursively).
+func _expand_cmds(cmds: Array) -> Array[int]:
+	## Flattens blocks into primitive commands (functions and repeats expand recursively).
 	var out: Array[int] = []
-	if cmd < FUNC_BASE:
-		out.append(cmd)
-		return out
-	for c in functions[cmd - FUNC_BASE]["cmds"]:
-		out.append_array(_expand(int(c)))
+	var i := 0
+	while i < cmds.size():
+		var c := int(cmds[i])
+		if c == CommandBlock.Cmd.REPEAT:
+			if i + 1 < cmds.size():
+				var inner := _expand_cmds([cmds[i + 1]])
+				for r in REPEAT_COUNT:
+					out.append_array(inner)
+			i += 2
+			continue
+		if c >= FUNC_BASE:
+			out.append_array(_expand_cmds(functions[c - FUNC_BASE]["cmds"]))
+		else:
+			out.append(c)
+		i += 1
 	return out
 
 
+func _compile() -> Array:
+	## The program as [primitive, [blocks to highlight]] steps.
+	var steps := []
+	var i := 0
+	while i < blocks.size():
+		var b := blocks[i]
+		if b.cmd == CommandBlock.Cmd.REPEAT:
+			if i + 1 < blocks.size():
+				var nb := blocks[i + 1]
+				var inner := _expand_cmds([nb.cmd])
+				for r in REPEAT_COUNT:
+					for c in inner:
+						steps.append([c, [b, nb]])
+			i += 2
+		else:
+			for c in _expand_cmds([b.cmd]):
+				steps.append([c, [b]])
+			i += 1
+	return steps
+
+
+func _set_highlight(list: Array) -> void:
+	for b in blocks:
+		b.highlighted = b in list
+
+
 func _on_coin_collected() -> void:
-	money += COIN_VALUE
+	money += _coin_value()
 	_save_data()
 	_update_info()
+	if shop.visible:
+		_refresh_shop()
 
 
 func _on_play() -> void:
@@ -571,18 +745,17 @@ func _on_play() -> void:
 
 func _run_program(my_run: int) -> bool:
 	## Runs the program once. Returns true if the robot reached the flag.
-	for b in blocks:
-		b.highlighted = true
-		for c in _expand(b.cmd):
-			if stop_requested or my_run != run_id:
-				return false
-			await board.execute(c)
-			if my_run != run_id:
-				return false
-			if board.at_flag():
-				b.highlighted = false
-				return true
-		b.highlighted = false
+	for step in _compile():
+		_set_highlight(step[1])
+		if stop_requested or my_run != run_id:
+			return false
+		await board.execute(step[0])
+		if my_run != run_id:
+			return false
+		if board.at_flag():
+			_set_highlight([])
+			return true
+	_set_highlight([])
 	return false
 
 

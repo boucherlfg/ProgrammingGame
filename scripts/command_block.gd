@@ -4,7 +4,7 @@ extends Control
 
 signal pressed(block: CommandBlock)
 
-enum Cmd { FORWARD, BACK, LEFT, RIGHT, TURN_LEFT, TURN_RIGHT }
+enum Cmd { FORWARD, BACK, LEFT, RIGHT, TURN_LEFT, TURN_RIGHT, REPEAT }
 
 const FUNC_BASE := 100  # cmd ids >= this are user functions (index = cmd - FUNC_BASE)
 const FUNC_COLOR := Color("8e44ad")
@@ -16,6 +16,7 @@ const LABELS := {
 	Cmd.RIGHT: "RIGHT",
 	Cmd.TURN_LEFT: "TURN L",
 	Cmd.TURN_RIGHT: "TURN R",
+	Cmd.REPEAT: "REPEAT",
 }
 
 const COLORS := {
@@ -25,6 +26,7 @@ const COLORS := {
 	Cmd.RIGHT: Color("10ac84"),
 	Cmd.TURN_LEFT: Color("ee8c2b"),
 	Cmd.TURN_RIGHT: Color("ee8c2b"),
+	Cmd.REPEAT: Color("d63031"),
 }
 
 var cmd: int = Cmd.FORWARD
@@ -77,6 +79,9 @@ func _draw() -> void:
 		Cmd.LEFT: _draw_arrow(c, r, PI * 1.5)
 		Cmd.TURN_RIGHT: _draw_turn(c, r, 1.0)
 		Cmd.TURN_LEFT: _draw_turn(c, r, -1.0)
+		Cmd.REPEAT:
+			draw_string(ThemeDB.fallback_font, Vector2(0, size.y * 0.56), "next x3",
+				HORIZONTAL_ALIGNMENT_CENTER, size.x, int(size.x * 0.2), Color.WHITE)
 		_:
 			draw_string(ThemeDB.fallback_font, Vector2(0, size.y * 0.56), "f( )",
 				HORIZONTAL_ALIGNMENT_CENTER, size.x, int(size.x * 0.3), Color.WHITE)
