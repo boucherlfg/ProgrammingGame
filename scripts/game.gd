@@ -16,7 +16,6 @@ const KEY_PITCH := {"up": 1.26, "left": 1.0, "down": 0.84, "right": 1.5}
 var player: Player
 var button: BigButton
 var camera: Camera2D
-var hint: Label
 var arrows := {}
 var unlocked := false
 var landed := 0
@@ -46,19 +45,6 @@ func _ready() -> void:
 	player.z_index = 2
 	add_child(player)
 
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	hint = Label.new()
-	hint.text = "WASD to move"
-	hint.size = Vector2(1280, 60)
-	hint.position = Vector2(0, 14)
-	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	hint.add_theme_font_size_override("font_size", 34)
-	hint.add_theme_color_override("font_color", Color("dfe6e9"))
-	hint.add_theme_color_override("font_outline_color", Color("0c0e14"))
-	hint.add_theme_constant_override("outline_size", 10)
-	layer.add_child(hint)
-
 
 func _add_motes() -> void:
 	var p := CPUParticles2D.new()
@@ -78,16 +64,7 @@ func _add_motes() -> void:
 	add_child(p)
 
 
-func _set_hint(text: String) -> void:
-	hint.text = text
-	hint.modulate.a = 0.0
-	create_tween().tween_property(hint, "modulate:a", 1.0, 0.4)
-
-
 func _process(_delta: float) -> void:
-	if player.has_moved and hint.text == "WASD to move" and not unlocked:
-		_set_hint("Walk to the big red button")
-
 	button.set_player_on(player.position.distance_to(button.position) < button.radius * 0.75)
 	for k in arrows:
 		var a: ArrowKey = arrows[k]
@@ -144,7 +121,6 @@ func _on_unlocked() -> void:
 	Fx.ring(button.position, Color("ffffff"), 280.0, 0.55, 10.0)
 	for c in [Color("ff6b9d"), Color("48dbfb"), Color("feca57"), Color("1dd1a1")]:
 		Fx.burst(button.position, c, 24, 520.0, 0.9, 8.0, Vector2.UP, 180.0, Vector2(0, 400))
-	Fx.popup_text(Vector2(640, 250), "ARROWS UNLOCKED!", Color("fdcb6e"), 76)
 	for i in KEY_ORDER.size():
 		_spawn_arrow(KEY_ORDER[i], i)
 
@@ -192,13 +168,10 @@ func _open_window() -> void:
 	Fx.shake(0.5)
 	Fx.ring(win.position, Color("ff9f43"), 360.0, 0.6, 12.0)
 	Fx.burst(win.position, Color("ff9f43"), 28, 500.0, 0.8, 7.0, Vector2.UP, 180.0, Vector2(0, 300))
-	Fx.popup_text(Vector2(640, 330), "A NEW WINDOW!", Color("ff9f43"), 64)
 	var tw := create_tween().set_parallel(true)
 	tw.tween_property(win, "scale", Vector2.ONE, 0.8).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(win, "rotation", 0.0, 0.8).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.chain().tween_callback(win.activate)
-	win.reached.connect(func(_n: int) -> void: _set_hint("Drag the window by its title bar!"))
-	_set_hint("Stand on the arrow keys to steer the other robot")
 
 
 func _draw() -> void:

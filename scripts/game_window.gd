@@ -139,7 +139,6 @@ func _on_stepped() -> void:
 	reached.emit(count)
 	Fx.sfx("unlock", 1.4, -8.0)
 	Fx.shake(0.3)
-	Fx.popup_text(Vector2(W * 0.5, H * 0.4), "NICE!", ACCENT.lightened(0.3), 64, 60.0, world)
 	_flash.color = Color(1, 1, 1, 0.5)
 	create_tween().tween_property(_flash, "color:a", 0.0, 0.35)
 	var tw := create_tween()
@@ -174,6 +173,3 @@ func _draw() -> void:
 	for gx in 3:
 		for gy in 2:
 			draw_circle(bar.position + Vector2(W * 0.5 - 70.0 - gx * 7.0, TITLE * 0.5 - 4.0 + gy * 8.0), 1.8, Color(1, 1, 1, 0.45))
-	var font := ThemeDB.fallback_font
-	draw_string(font, bar.position + Vector2(0, TITLE * 0.5 + 8.0), "WINDOW 2", HORIZONTAL_ALIGNMENT_CENTER, W, 22, Color.WHITE)
-	draw_string(font, bar.position + Vector2(0, TITLE * 0.5 + 8.0), "x %d  " % count, HORIZONTAL_ALIGNMENT_RIGHT, W, 22, Color("ffeaa7"))

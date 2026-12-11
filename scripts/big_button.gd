@@ -86,7 +86,5 @@ func _draw() -> void:
 
 	if not activated_once and show_hint:
 		var bob := sin(t * 4.0) * 7.0
-		var font := ThemeDB.fallback_font
-		draw_string(font, Vector2(-150, -radius - 62 + bob), "STEP ON ME", HORIZONTAL_ALIGNMENT_CENTER, 300, 32, Color.WHITE)
 		var y := -radius - 44.0 + bob
 		draw_colored_polygon(PackedVector2Array([Vector2(-16, y), Vector2(16, y), Vector2(0, y + 20)]), Color.WHITE)
