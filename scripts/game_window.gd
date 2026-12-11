@@ -169,8 +169,6 @@ func drop() -> void:
 	tw.tween_property(self, "scale", Vector2.ONE, 0.45).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	Fx.sfx("bump", 1.5, -10.0)
 	Fx.shake(0.15)
-	Fx.ring(position + Vector2(0, (H + TITLE) * 0.5), accent, 150.0, 0.35, 6.0)
-	Fx.burst(position + Vector2(0, (H + TITLE) * 0.5), Color(0.8, 0.85, 0.95, 0.5), 8, 140.0, 0.4, 5.0, Vector2.UP, 70.0)
 
 
 # ------------------------------------------------------------------ gameplay
