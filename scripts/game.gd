@@ -21,6 +21,9 @@ var arrows := {}
 var unlocked := false
 var landed := 0
 var win: GameWindow
+var dragging_win := false
+var drag_off := Vector2.ZERO
+var ptr_key: ArrowKey = null
 
 
 func _ready() -> void:
@@ -90,20 +93,44 @@ func _process(_delta: float) -> void:
 		var a: ArrowKey = arrows[k]
 		var rect := Rect2(a.position - Vector2(a.key_size, a.key_size) * 0.5, Vector2(a.key_size, a.key_size)).grow(-12.0)
 		a.set_player_on(rect.has_point(player.position))
+	if win:
+		var held := func(n: String) -> float:
+			return 1.0 if arrows.has(n) and arrows[n].pressed else 0.0
+		win.player.drive = Vector2(held.call("right") - held.call("left"), held.call("down") - held.call("up"))
+
+
+func _key_rect(a: ArrowKey) -> Rect2:
+	return Rect2(a.position - Vector2(a.key_size, a.key_size) * 0.5, Vector2(a.key_size, a.key_size))
 
 
 func _input(event: InputEvent) -> void:
-	if event is InputEventKey and not event.echo:
-		var dname := ""
-		match event.physical_keycode:
-			KEY_UP: dname = "up"
-			KEY_DOWN: dname = "down"
-			KEY_LEFT: dname = "left"
-			KEY_RIGHT: dname = "right"
-		if dname != "":
-			get_viewport().set_input_as_handled()
-			if arrows.has(dname):
-				arrows[dname].set_key_held(event.pressed)
+	# Mouse / touch: drag the window by its title bar, or hold a keycap down.
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		var p := get_global_mouse_position()
+		if event.pressed:
+			if win and win.active and win.title_rect().has_point(p):
+				dragging_win = true
+				drag_off = win.position - p
+				win.grab()
+				return
+			if win and win.body_rect().has_point(p):
+				return
+			for k in arrows:
+				if _key_rect(arrows[k]).has_point(p):
+					ptr_key = arrows[k]
+					ptr_key.set_key_held(true)
+					break
+		else:
+			if dragging_win:
+				dragging_win = false
+				win.drop()
+			if ptr_key:
+				ptr_key.set_key_held(false)
+				ptr_key = null
+	elif event is InputEventMouseMotion and dragging_win:
+		var half := Vector2(GameWindow.W, GameWindow.H + GameWindow.TITLE) * 0.5 + Vector2(8, 8)
+		win.position = (get_global_mouse_position() + drag_off).clamp(ROOM.position + half, ROOM.end - half)
+		win.tilt(event.relative.x)
 
 
 func _on_unlocked() -> void:
@@ -170,8 +197,8 @@ func _open_window() -> void:
 	tw.tween_property(win, "scale", Vector2.ONE, 0.8).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
 	tw.tween_property(win, "rotation", 0.0, 0.8).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
 	tw.chain().tween_callback(win.activate)
-	win.reached.connect(func(_n: int) -> void: _set_hint("Arrow keys steer the other robot!"))
-	_set_hint("The arrow keys steer the other robot. Reach its button!")
+	win.reached.connect(func(_n: int) -> void: _set_hint("Drag the window by its title bar!"))
+	_set_hint("Stand on the arrow keys to steer the other robot")
 
 
 func _draw() -> void:

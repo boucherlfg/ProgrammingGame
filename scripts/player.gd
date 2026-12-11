@@ -6,6 +6,8 @@ var radius := 30.0
 var max_speed := 430.0
 var keys: Array[int] = [KEY_A, KEY_D, KEY_W, KEY_S]  # left, right, up, down
 var enabled := true
+var use_drive := false          # take direction from `drive` instead of the keyboard
+var drive := Vector2.ZERO
 var fx_parent: Node = null
 var eye_color := Color("74b9ff")
 const ACCEL := 3400.0
@@ -46,7 +48,9 @@ func _init() -> void:
 
 func _physics_process(delta: float) -> void:
 	var dir := Vector2.ZERO
-	if enabled:
+	if enabled and use_drive:
+		dir = drive
+	elif enabled:
 		dir = Vector2(
 			float(Input.is_physical_key_pressed(keys[1])) - float(Input.is_physical_key_pressed(keys[0])),
 			float(Input.is_physical_key_pressed(keys[3])) - float(Input.is_physical_key_pressed(keys[2])))
