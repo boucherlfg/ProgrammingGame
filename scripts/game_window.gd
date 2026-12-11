@@ -71,6 +71,7 @@ func _ready() -> void:
 	button.position = Vector2(W - 90.0, H * 0.5)
 	button.stepped.connect(_on_stepped)
 	world.add_child(button)
+	world.move_child(button, 0)   # draw the button underneath the robot
 
 	_flash = ColorRect.new()
 	_flash.color = Color(1, 1, 1, 0)
