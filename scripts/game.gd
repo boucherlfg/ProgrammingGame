@@ -21,6 +21,7 @@ var unlocked := false
 var landed := 0
 var win2: GameWindow
 var win3: GameWindow
+var win4: GameWindow
 var windows: Array[GameWindow] = []
 var drag_win: GameWindow = null
 var drag_off := Vector2.ZERO
@@ -76,6 +77,8 @@ func _process(_delta: float) -> void:
 		win2.player.drive = _drive_from(arrows)
 	if win3 and win2:
 		win3.player.drive = win2.drive_vector()
+	if win4 and win3:
+		win4.player.drive = win3.drive_vector()
 
 
 func _drive_from(keys: Dictionary) -> Vector2:
@@ -186,6 +189,17 @@ func _on_win2_first_reached() -> void:
 
 func _open_third_window() -> void:
 	win3 = _make_window(Vector2(370, 205), Color("1dd1a1"), Color("c8f7e4"), Color("10ac84"))
+	win3.first_reached.connect(_on_win3_first_reached)
+
+
+func _on_win3_first_reached() -> void:
+	# Same again: keycaps grow in window 3, then a fourth window opens.
+	win3.keys_ready.connect(_open_fourth_window, CONNECT_ONE_SHOT)
+	win3.spawn_keys()
+
+
+func _open_fourth_window() -> void:
+	win4 = _make_window(Vector2(420, 470), Color("ff6b9d"), Color("ffd6e7"), Color("e84393"))
 
 
 func _make_window(pos: Vector2, accent: Color, body: Color, eyes: Color) -> GameWindow:
