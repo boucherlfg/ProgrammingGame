@@ -4,7 +4,7 @@ extends Node2D
 
 var radius := 30.0
 var max_speed := 430.0
-var keys: Array[int] = [KEY_A, KEY_D, KEY_W, KEY_S]  # left, right, up, down
+var keys: Array[int] = [KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN]  # left, right, up, down
 var enabled := true
 var use_drive := false          # take direction from `drive` instead of the keyboard
 var drive := Vector2.ZERO
