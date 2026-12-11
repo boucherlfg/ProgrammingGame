@@ -22,6 +22,7 @@ var landed := 0
 var win2: GameWindow
 var win3: GameWindow
 var win4: GameWindow
+var won := false
 var windows: Array[GameWindow] = []
 var drag_win: GameWindow = null
 var drag_off := Vector2.ZERO
@@ -200,6 +201,54 @@ func _on_win3_first_reached() -> void:
 
 func _open_fourth_window() -> void:
 	win4 = _make_window(Vector2(420, 470), Color("ff6b9d"), Color("ffd6e7"), Color("e84393"))
+	win4.first_reached.connect(_on_victory)
+
+
+func _all_robots() -> Array[Player]:
+	var out: Array[Player] = [player]
+	for w in windows:
+		out.append(w.player)
+	return out
+
+
+func _on_victory() -> void:
+	if won:
+		return
+	won = true
+	Fx.hitstop(0.15)
+	Fx.flash(Color(1, 0.95, 0.7, 0.85), 0.9)
+	Fx.shake(1.0)
+	Fx.punch_zoom(0.1)
+	Fx.sfx("unlock", 1.0, 0.0)
+	Fx.ring(Vector2(640, 330), Color("fdcb6e"), 700.0, 1.0, 22.0)
+	Fx.ring(Vector2(640, 330), Color.WHITE, 480.0, 0.7, 14.0)
+
+	var star := VictoryStar.new()
+	star.position = Vector2(640, 330)
+	star.z_index = 30
+	star.scale = Vector2.ZERO
+	add_child(star)
+	create_tween().tween_property(star, "scale", Vector2.ONE, 1.0).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+
+	for w in windows:
+		var tw := create_tween().set_loops(8)
+		tw.tween_property(w, "scale", Vector2.ONE * 1.05, 0.25)
+		tw.tween_property(w, "scale", Vector2.ONE, 0.25)
+
+	# Fireworks, confetti and happy robots for a few seconds.
+	var colors := [Color("ff6b9d"), Color("48dbfb"), Color("feca57"), Color("1dd1a1"), Color("ff9f43"), Color.WHITE]
+	for i in 18:
+		await get_tree().create_timer(0.28).timeout
+		var pos := Vector2(randf_range(ROOM.position.x + 80, ROOM.end.x - 80), randf_range(ROOM.position.y + 60, ROOM.end.y - 160))
+		var c: Color = colors[randi() % colors.size()]
+		Fx.ring(pos, c, 160.0, 0.5, 8.0)
+		Fx.burst(pos, c, 34, 480.0, 0.9, 7.0, Vector2.UP, 180.0, Vector2(0, 260))
+		Fx.sfx("pop", randf_range(0.9, 1.6), -4.0)
+		Fx.shake(0.12)
+		Fx.burst(Vector2(ROOM.position.x + 20, ROOM.end.y - 10), colors[randi() % colors.size()], 18, 800.0, 1.2, 8.0, Vector2(1, -1.4).normalized(), 25.0, Vector2(0, 700))
+		Fx.burst(Vector2(ROOM.end.x - 20, ROOM.end.y - 10), colors[randi() % colors.size()], 18, 800.0, 1.2, 8.0, Vector2(-1, -1.4).normalized(), 25.0, Vector2(0, 700))
+		for r in _all_robots():
+			r.sq_vel = -9.0
 
 
 func _make_window(pos: Vector2, accent: Color, body: Color, eyes: Color) -> GameWindow:
