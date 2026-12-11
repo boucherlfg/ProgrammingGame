@@ -125,7 +125,7 @@ func _cost(u: Dictionary) -> int:
 
 
 func _coin_value() -> int:
-	return (1 + _lvl("coin")) * int(Levels.LIST[level_idx]["coin_mult"])
+	return 1 + _lvl("coin")
 
 
 func _is_unlocked(i: int) -> bool:
